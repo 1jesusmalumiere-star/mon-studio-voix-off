@@ -1,3 +1,4 @@
+import time
 import streamlit as st
 import requests
 
@@ -11,7 +12,7 @@ with st.sidebar:
     gemini_key = st.text_input("Clé API Google Gemini", type="password")
     fish_key = st.text_input("Clé API Fish Audio", type="password")
     voice_id = st.text_input("ID de votre voix (reference_id)")
-    st.caption("Utilise gemini-3.8-flash et Fish Audio s3-pro-free (0 $).")
+    st.caption("Utilise Gemini (gratuit) et Fish Audio s3-pro-free (0 $).")
 
 ambiance = st.radio(
     "Choisissez l'ambiance souhaitée :",
@@ -23,8 +24,8 @@ ambiance = st.radio(
 )
 
 garder_mots = st.checkbox(
-    "Conserver exactement mes mots (ajouter uniquement les intonations)",
-    value=True
+    "Conserver exactement mes mots (décochez pour laisser Gemini corriger les fautes et améliorer le style)",
+    value=False
 )
 
 vitesse_defaut = 1.08 if "Publicité" in ambiance else (0.95 if "Explication" in ambiance else 1.0)
@@ -52,9 +53,9 @@ def preparer_script_avec_gemini(texte, style, strict, api_key):
         )
 
     consigne_mots = (
-        "NE CHANGE PAS les mots de l'utilisateur : ajoute uniquement la ponctuation et les balises [entre crochets]."
+        "NE CHANGE PAS les mots de l'utilisateur : corrige uniquement l'orthographe évidente et ajoute la ponctuation et les balises [entre crochets]."
         if strict else
-        "Tu peux légèrement améliorer les phrases pour qu'elles sonnent très naturelles et percutantes à l'oral."
+        "Corrige les fautes d'orthographe et reformule légèrement pour que le texte sonne très fluide, naturel et percutant à l'oral."
     )
 
     prompt = (
@@ -66,13 +67,24 @@ def preparer_script_avec_gemini(texte, style, strict, api_key):
         f"Texte :\n{texte}"
     )
 
-    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
-    headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
-    payload = {"contents": [{"parts": [{"text": prompt}]}]}
+    modeles_gratuits = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]
+    derniere_erreur = ""
 
-    resp = requests.post(url, headers=headers, json=payload, timeout=30)
-    resp.raise_for_status()
-    return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+    for modele in modeles_gratuits:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent"
+        headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+        payload = {"contents": [{"parts": [{"text": prompt}]}]}
+
+        resp = requests.post(url, headers=headers, json=payload, timeout=30)
+        if resp.ok:
+            return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+        derniere_erreur = f"{modele} -> Code {resp.status_code} : {resp.text}"
+        if resp.status_code in (429, 500, 502, 503, 504):
+            time.sleep(1)
+            continue
+        break
+
+    raise Exception(derniere_erreur)
 
 
 def generer_audio_fish(texte, ref_id, speed, api_key):
@@ -85,30 +97,36 @@ def generer_audio_fish(texte, ref_id, speed, api_key):
     payload = {
         "text": texte,
         "reference_id": ref_id,
-        "format": "mp3",
-        "prosody": {"speed": speed, "volume": 0}
+        "format": "mp3"
     }
+    if round(float(speed), 2) != 1.0:
+        payload["prosody"] = {"speed": round(float(speed), 2), "volume": 0}
 
     resp = requests.post(url, headers=headers, json=payload, timeout=90)
-    resp.raise_for_status()
+    if not resp.ok:
+        raise Exception(f"Code {resp.status_code} — Détail : {resp.text}")
     return resp.content
 
 
 if st.button("🚀 Générer la voix off", type="primary"):
+    clean_gemini = gemini_key.strip()
+    clean_fish = fish_key.strip()
+    clean_voice = voice_id.strip().rstrip("/").split("/")[-1].split("?")[0]
+
     if not texte_brut.strip():
         st.warning("Veuillez saisir un texte.")
-    elif not fish_key or not voice_id:
+    elif not clean_fish or not clean_voice:
         st.error("Veuillez renseigner votre clé API Fish Audio et votre ID de voix dans le menu à gauche.")
     else:
         script_final = texte_brut.strip()
 
         if "Direct" not in ambiance:
-            if not gemini_key:
+            if not clean_gemini:
                 st.error("Veuillez renseigner votre clé API Gemini (ou choisissez le mode Direct).")
                 st.stop()
             with st.spinner("✨ Mise en scène du texte avec Gemini..."):
                 try:
-                    script_final = preparer_script_avec_gemini(texte_brut, ambiance, garder_mots, gemini_key)
+                    script_final = preparer_script_avec_gemini(texte_brut, ambiance, garder_mots, clean_gemini)
                     with st.expander("Voir le script mis en scène (avec balises d'intonation)"):
                         st.write(script_final)
                 except Exception as e:
@@ -117,8 +135,8 @@ if st.button("🚀 Générer la voix off", type="primary"):
 
         with st.spinner("🎙️ Génération de votre voix off avec Fish Audio..."):
             try:
-                audio_bytes = generer_audio_fish(script_final, voice_id, vitesse, fish_key)
-                st.success("Audio généré avec succès !")
+                audio_bytes = generer_audio_fish(script_final, clean_voice, vitesse, clean_fish)
+                st.success("🎉 Audio généré avec succès !")
                 st.audio(audio_bytes, format="audio/mp3")
                 st.download_button(
                     label="⬇️ Télécharger le MP3",
