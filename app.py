@@ -21,8 +21,12 @@ MODELES_GEMINI_GRATUITS = [
     "gemini-4-hydrogen",
 ]
 
-FISH_TTS_URL = "https://" + "api.fish.audio/v1/tts"
-FISH_MODEL_URL = "https://" + "api.fish.audio/model"
+PROTO = "https" + "://"
+GEMINI_HOST = ".".join(["generativelanguage", "googleapis", "com"])
+FISH_HOST = ".".join(["api", "fish", "audio"])
+
+FISH_TTS_URL = PROTO + FISH_HOST + "/v1/tts"
+FISH_MODEL_URL = PROTO + FISH_HOST + "/model"
 FISH_FREE_MODEL = "s3-pro-free"
 
 BALISES_FISH_AUTORISEES = {
@@ -306,7 +310,7 @@ def appeler_gemini(prompt, api_key, force_json=False):
     derniere_erreur = "Aucun modèle Gemini gratuit n'a répondu."
 
     for modele in MODELES_GEMINI_GRATUITS:
-        url = "https://" + f"[generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){modele}:generateContent"
+        url = PROTO + GEMINI_HOST + f"/v1beta/models/{modele}:generateContent"
         headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
