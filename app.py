@@ -1,9 +1,4 @@
-import base64
-import os
 import re
-import shutil
-import subprocess
-import tempfile
 import time
 import streamlit as st
 import requests
@@ -12,10 +7,17 @@ import requests
 # CONFIGURATION DE LA PAGE & CONSTANTES
 # ==========================================================
 st.set_page_config(
-    page_title="Studio Voix Off & Mixage Pub IA",
+    page_title="Studio Voix Off Publicitaire IA",
     page_icon="🎙️",
     layout="centered",
 )
+
+# --- VOIX FAVORITES PERMANENTES (Optionnel) ---
+# Tu peux coller ici tes voix favorites au format "Nom": "ID_FISH_AUDIO"
+# pour qu'elles restent toujours là même après fermeture du navigateur.
+VOIX_FAVORITES_PAR_DEFAUT = {
+    # "Ma Voix Clonée": "colle_ton_id_ici",
+}
 
 MODELES_GEMINI_GRATUITS = [
     "gemini-3.8-flash",
@@ -30,43 +32,62 @@ FISH_HOST = ".".join(["api", "fish", "audio"])
 
 FISH_TTS_URL = PROTO + FISH_HOST + "/v1/tts"
 FISH_MODEL_URL = PROTO + FISH_HOST + "/model"
-GEMINI_INTERACTIONS_URL = PROTO + GEMINI_HOST + "/v1beta/interactions"
 FISH_FREE_MODEL = "s3-pro-free"
+
+ATTAQUES_OUVERTURE = {
+    "⚡ Attaque vive & interpellante (accroche immédiate dès la 1re seconde)": (
+        "DÉMARRAGE TRÈS VIF ET INTERPELLANT : la toute première phrase doit réveiller l'auditeur immédiatement "
+        "avec vivacité, rythme rapide et énergie haute ([excited] ou [surprised] ou [curious] + ponctuation forte ! ou ?), "
+        "suivie d'un micro-contraste [pause] pour installer la suite."
+    ),
+    "❓ Accroche curieuse qui arrête le scroll (question directe)": (
+        "DÉMARRAGE INTRIGANT : commence sur une intonation curieuse et vivante ([curious]) qui interpelle directement "
+        "avec une question ou un constat vif, puis enchaîne avec énergie."
+    ),
+    "😊 Entrée chaleureuse & souriante (proximité immédiate)": (
+        "DÉMARRAGE CHALEUREUX ET SOURIANT : attaque lumineuse et accueillante ([happy] ou [warm]) avec de la vie dans la voix, "
+        "jamais molle ni neutre."
+    ),
+    "💼 Ouverture posée & autoritaire (Institutionnel / Crédibilité)": (
+        "DÉMARRAGE ASSURÉ ET MAÎTRISÉ : voix ferme, claire et posée ([confident]) qui impose le sérieux dès les premiers mots."
+    ),
+}
 
 OBJECTIFS_VOCAUX = {
     "🔥 Vente directe dynamique & chaleureuse (Produit / WhatsApp)": (
-        "Commencer par capter l'attention avec proximité ou empathie, monter en énergie positive sur les bénéfices, "
-        "poser un ton calme et très rassurant sur la confiance/livraison, et finir enthousiaste et invitant sur l'appel à l'action.",
-        1.06,
-        0.86,
-    ),
-    "🏢 Institutionnel, crédible & posé (Entreprise / B2B)": (
-        "Voix assurée, maîtrisée, chaleureuse sans crier. Rythme fluide avec de vraies respirations, "
-        "mise en valeur naturelle de la rigueur et de l'expertise, conclusion invitante et professionnelle.",
-        0.98,
-        0.78,
-    ),
-    "⚡ Accroche rapide & énergie forte (Reels / TikTok / Promo)": (
-        "Entrée percutante dès la première seconde, phrases rythmées et vivantes, micro-pauses d'impact avant les points clés, "
-        "montée d'enthousiasme claire et appel à l'action direct.",
-        1.10,
+        "Courbe vocale très vivante : attaque vive qui accroche, montée d'enthousiasme sur le bénéfice concret, "
+        "rupture calme et très rassurante sur la preuve/confiance, puis rebond énergique et invitant sur l'appel à l'action.",
+        1.08,
         0.90,
     ),
-    "🤝 Storytelling complice & humain (Proximité / Témoignage)": (
-        "Ton naturel comme une confidence à un ami : sincère, souriant, nuancé, avec de légères pauses humaines "
-        "et zéro ton téléshopping.",
-        1.02,
-        0.85,
+    "⚡ Pub choc / Reels / Promo (Rythme rapide & haut relief)": (
+        "Rythme nerveux et captivant : phrases courtes qui claquent, forte variation entre surprise, enthousiasme "
+        "et conviction, zéro longueur, appel à l'action percutant.",
+        1.12,
+        0.93,
     ),
-    "📘 Pédagogique & rassurant (Explication / Méthode)": (
-        "Voix claire, structurée, bienveillante et posée. Intonation qui accompagne chaque étape pour garder l'écoute active.",
-        0.95,
-        0.76,
+    "🏢 Institutionnel, crédible & engagé (Entreprise / B2B)": (
+        "Voix posée mais jamais plate : alternance entre autorité calme, fierté maîtrisée sur le savoir-faire "
+        "et chaleur humaine sur l'invitation au contact.",
+        1.00,
+        0.82,
+    ),
+    "🤝 Storytelling complice & humain (Proximité / Témoignage)": (
+        "Interprétation naturelle comme une vraie discussion : empathie sincère au départ, sourire franc sur la solution, "
+        "nuances humaines et micro-pauses naturelles.",
+        1.04,
+        0.88,
+    ),
+    "📘 Pédagogique & vivant (Explication / Méthode)": (
+        "Clair, structuré et dynamique : garde l'attention grâce à des accents d'emphase sur les mots-clés "
+        "et des transitions fluides.",
+        0.97,
+        0.80,
     ),
     "🎯 Direct (Lire mon texte tel quel sans coaching Gemini)": (
-        "Lecture directe sans modification du texte.",
-        1.02,
-        0.80,
+        "Lecture directe sans modification par Gemini.",
+        1.04,
+        0.85,
     ),
 }
 
@@ -93,15 +114,14 @@ def init_session_state():
     _, vit_def, exp_def = OBJECTIFS_VOCAUX[premier_obj]
     defaults = {
         "voix_trouvees": [],
+        "voix_favorites": dict(VOIX_FAVORITES_PAR_DEFAUT),
+        "voix_active_id": "",
+        "voix_active_nom": "",
         "dernier_objectif": premier_obj,
         "vitesse_voix": vit_def,
         "expressivite_voix": exp_def,
         "script_coache": "",
         "voix_bytes": None,
-        "musique_bytes": None,
-        "musique_source": "",
-        "mix_bytes": None,
-        "prompt_musique_pret": "",
     }
     for cle, valeur in defaults.items():
         if cle not in st.session_state:
@@ -112,10 +132,17 @@ init_session_state()
 
 
 # ==========================================================
-# UTILITAIRES AUDIO, NETTOYAGE & FFMPEG
+# UTILITAIRES DE NETTOYAGE & MÉTRIQUES ORALES
 # ==========================================================
+def extraire_id_propre(brut):
+    if not brut:
+        return ""
+    propre = str(brut).strip().split("?")[0].split("#")[0].rstrip("/")
+    return propre.split("/")[-1].strip()
+
+
 def nettoyer_script_audio(texte):
-    """Nettoie émojis et Markdown tout en préservant les balises vocales [entre crochets] de Fish Audio S3 Pro."""
+    """Nettoie émojis et Markdown tout en gardant les balises vocales [entre crochets] de Fish Audio S3 Pro."""
     if not texte:
         return ""
 
@@ -129,7 +156,6 @@ def nettoyer_script_audio(texte):
     propre = propre.replace("*", "")
     propre = EMOJI_PATTERN.sub("", propre)
 
-    # Normaliser les balises entre crochets (garder uniquement des balises courtes propres en ASCII/anglais)
     def _nettoyer_balise(match):
         contenu = re.sub(r"\s+", " ", match.group(1)).strip().lower()
         if 1 <= len(contenu) <= 45 and re.fullmatch(r"[a-z ,'-]+", contenu):
@@ -154,67 +180,8 @@ def estimer_metriques_orales(texte, vitesse=1.0):
     return nb_mots, duree_sec
 
 
-def trouver_ffmpeg():
-    try:
-        import imageio_ffmpeg
-        return imageio_ffmpeg.get_ffmpeg_exe()
-    except Exception:
-        return shutil.which("ffmpeg")
-
-
-def mixer_voix_et_musique(voix_bytes, musique_bytes, volume_musique_pct):
-    """Mixe la voix off (100 %) avec la musique de fond bouclée au volume choisi, avec fondu doux."""
-    ffmpeg_bin = trouver_ffmpeg()
-    if not ffmpeg_bin:
-        raise RuntimeError(
-            "Le module de mixage audio n'est pas encore installé. "
-            "Vérifiez que 'imageio-ffmpeg' est bien ajouté dans requirements.txt sur GitHub."
-        )
-
-    vol_factor = max(0.01, min(1.0, float(volume_musique_pct) / 100.0))
-
-    with tempfile.TemporaryDirectory() as tmpdir:
-        chemin_voix = os.path.join(tmpdir, "voix.mp3")
-        chemin_musique = os.path.join(tmpdir, "musique.audio")
-        chemin_sortie = os.path.join(tmpdir, "spot_mixe.mp3")
-
-        with open(chemin_voix, "wb") as f:
-            f.write(voix_bytes)
-        with open(chemin_musique, "wb") as f:
-            f.write(musique_bytes)
-
-        filtre = (
-            "[0:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[v];"
-            f"[1:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,"
-            f"volume={vol_factor:.3f},afade=t=in:st=0:d=0.6[m];"
-            "[v][m]amix=inputs=2:duration=first:dropout_transition=1.5:normalize=0,"
-            "alimiter=limit=0.95[out]"
-        )
-
-        cmd = [
-            ffmpeg_bin,
-            "-y",
-            "-i", chemin_voix,
-            "-stream_loop", "-1",
-            "-i", chemin_musique,
-            "-filter_complex", filtre,
-            "-map", "[out]",
-            "-c:a", "libmp3lame",
-            "-b:a", "192k",
-            chemin_sortie,
-        ]
-
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
-        if res.returncode != 0 or not os.path.exists(chemin_sortie):
-            detail = res.stderr.decode("utf-8", errors="ignore")[-300:]
-            raise RuntimeError(f"Erreur de mixage audio : {detail}")
-
-        with open(chemin_sortie, "rb") as f:
-            return f.read()
-
-
 # ==========================================================
-# APPELS API (FISH AUDIO + GEMINI TEXTE + GEMINI LYRIA)
+# APPELS API ROBUSTES (FISH AUDIO + GEMINI)
 # ==========================================================
 def charger_voix_fish(api_key, mode="self", recherche=""):
     headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
@@ -272,7 +239,7 @@ def appeler_gemini(prompt, api_key):
         headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": 0.7},
+            "generationConfig": {"temperature": 0.75},
         }
 
         for tentative in range(1, 3):
@@ -293,7 +260,9 @@ def appeler_gemini(prompt, api_key):
                 candidates = data.get("candidates") or []
                 if candidates and isinstance(candidates[0], dict):
                     parts = (candidates[0].get("content") or {}).get("parts") or []
-                    sortie = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict) and p.get("text")).strip()
+                    sortie = "".join(
+                        str(p.get("text", "")) for p in parts if isinstance(p, dict) and p.get("text")
+                    ).strip()
                     if sortie:
                         return sortie
                 derniere_erreur = f"{modele} -> Réponse vide."
@@ -313,65 +282,6 @@ def appeler_gemini(prompt, api_key):
     raise RuntimeError(derniere_erreur)
 
 
-def generer_musique_lyria(description_ambiance, api_key):
-    """Tente de générer un clip instrumental 30s via Gemini Lyria (nécessite une clé Gemini avec facturation activée)."""
-    headers = {
-        "x-goog-api-key": api_key,
-        "Content-Type": "application/json",
-    }
-    prompt_musical = (
-        f"Instrumental background music only for a commercial voice-over, strictly no vocals, no singing, no lyrics, "
-        f"clean mix leaving space for speech. Mood and style: {description_ambiance}"
-    )
-    payload = {
-        "model": "lyria-3-clip-preview",
-        "input": prompt_musical,
-    }
-
-    try:
-        resp = requests.post(GEMINI_INTERACTIONS_URL, headers=headers, json=payload, timeout=120)
-    except requests.exceptions.RequestException as exc:
-        raise RuntimeError(f"Erreur réseau Lyria : {exc}") from exc
-
-    if resp.status_code in (400, 402, 403, 429):
-        raise RuntimeError(
-            "La génération musicale directe via l'API Gemini Lyria demande une clé avec facturation activée "
-            "(~0,04 $/clip, non incluse dans le palier gratuit). "
-            "Astuce 100 % gratuite : cliquez sur '✨ Créer le prompt musical', générez le MP3 gratuitement "
-            "dans l'application Gemini ou Suno, puis importez-le juste ci-dessous."
-        )
-
-    if not resp.ok:
-        raise RuntimeError(f"Erreur Lyria ({resp.status_code}) : {resp.text[:300]}")
-
-    data = resp.json()
-
-    # Recherche récursive du bloc audio encodé en base64 dans la réponse Interactions API
-    def _trouver_audio_b64(obj):
-        if isinstance(obj, dict):
-            mime = str(obj.get("mime_type") or obj.get("mimeType") or "")
-            if mime.startswith("audio/") and obj.get("data"):
-                return obj["data"]
-            if obj.get("type") == "audio" and obj.get("data"):
-                return obj["data"]
-            for v in obj.values():
-                trouve = _trouver_audio_b64(v)
-                if trouve:
-                    return trouve
-        elif isinstance(obj, list):
-            for elem in obj:
-                trouve = _trouver_audio_b64(elem)
-                if trouve:
-                    return trouve
-        return None
-
-    audio_b64 = _trouver_audio_b64(data)
-    if not audio_b64:
-        raise RuntimeError("Lyria a répondu sans fichier audio exploitable.")
-
-    return base64.b64decode(audio_b64)
-
-
 def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3):
     texte_propre = nettoyer_script_audio(texte)
     if not texte_propre:
@@ -387,7 +297,8 @@ def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3)
         "reference_id": ref_id,
         "format": "mp3",
         "temperature": round(float(temperature), 2),
-        "top_p": 0.85,
+        "top_p": 0.88,
+        "repetition_penalty": 1.15,
     }
     vitesse = round(float(speed), 2)
     if vitesse != 1.0:
@@ -428,8 +339,9 @@ def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3)
     raise RuntimeError(derniere_erreur)
 
 
-def construire_prompt_coach_vocal(texte_brut, objectif_label, direction_perso, garder_mots):
-    consigne_base = OBJECTIFS_VOCAUX[objectif_label][0]
+def construire_prompt_coach_vocal(texte_brut, attaque_label, objectif_label, direction_perso, garder_mots):
+    consigne_attaque = ATTAQUES_OUVERTURE[attaque_label]
+    consigne_objectif = OBJECTIFS_VOCAUX[objectif_label][0]
     bloc_perso = (
         f"\nCONSIGNE VOCALE SPÉCIFIQUE DE L'AUTEUR (PRIORITAIRE) :\n{direction_perso.strip()}\n"
         if direction_perso.strip()
@@ -439,31 +351,38 @@ def construire_prompt_coach_vocal(texte_brut, objectif_label, direction_perso, g
     if garder_mots:
         regle_mots = (
             "CONSERVE EXACTEMENT LES MOTS DE L'AUTEUR : ne remplace aucun mot, corrige uniquement les fautes "
-            "d'orthographe évidentes, ajuste la ponctuation orale (!, ?, ..., virgules, sauts de ligne) et place les balises vocales."
+            "d'orthographe évidentes, dynamise la ponctuation orale (!, ?, ..., virgules, sauts de ligne) et place les balises vocales."
         )
     else:
         regle_mots = (
-            "Garde le sens exact du texte, corrige les fautes et rends le phrasé encore plus naturel à l'oral "
-            "(zéro cliché IA, zéro phrase robotique), puis place la ponctuation orale et les balises vocales."
+            "Garde le message exact, corrige les fautes et coupe les phrases trop longues pour créer du punch oral "
+            "(phrases respirables et vivantes, zéro cliché IA), puis place la ponctuation orale et les balises vocales."
         )
 
     return f"""
-Tu es un Directeur Artistique Voix Off Publicitaire francophone spécialisé sur le moteur Fish Audio S3 Pro.
-Ton unique mission : transformer une lecture plate en une VRAIE interprétation publicitaire humaine, vivante et nuancée, qui garde le timbre de la voix clonée mais fait VARIER L'INTONATION selon l'objectif du message.
+Tu es un Directeur Artistique Voix Off Publicitaire francophone expert de Fish Audio S3 Pro.
+Mission critique : ÉLIMINER totalement la lecture plate/monotone. La voix doit garder son timbre naturel mais VARIER FRANCHEMENT d'intonation, d'énergie et de rythme d'un bout à l'autre du spot.
 
-OBJECTIF VOCAL CHOISI : {objectif_label}
-Ligne directrice : {consigne_base}
+1. ATTAQUE D'OUVERTURE (LES 3 PREMIÈRES SECONDES) :
+{consigne_attaque}
+
+2. COURBE VOCALE GLOBALE ({objectif_label}) :
+{consigne_objectif}
 {bloc_perso}
+3. RÈGLE SUR LES MOTS :
 {regle_mots}
 
-RÈGLES TECHNIQUES FISH AUDIO S3 PRO (CRUCIAL POUR ÉVITER UNE VOIX MONOTONE) :
-1. Crée une VRAIE COURBE D'INTONATION : ne mets PAS la même balise partout. Varie l'émotion d'un bloc à l'autre selon le sens (ex : tension/empathie au début -> soulagement/enthousiasme sur la solution -> calme rassurant sur la preuve -> chaleur entraînante sur l'appel à l'action).
-2. Utilise des balises en anglais entre crochets comprises par S3 Pro :
-   - Émotions : [empathetic], [curious], [excited], [confident], [warm], [happy], [delighted], [calm], [serious], [surprised], [satisfied], [soft], [emphasis].
-   - Pauses naturelles si utile entre deux idées fortes : [pause].
-3. Place toujours les balises d'émotion AU DÉBUT de la phrase (jamais au milieu d'un groupe de mots), maximum 1 balise d'émotion par phrase.
-4. Utilise la ponctuation orale (!, ?, ...) et les retours à la ligne entre les temps forts pour forcer la voix à respirer et changer d'inflexion.
-5. Renvoie UNIQUEMENT le script prêt à être lu (aucun commentaire, aucun titre, aucun Markdown, aucun émoji).
+RÈGLES TECHNIQUES OBLIGATOIRES POUR FISH AUDIO S3 PRO :
+- INTERDIT de répéter la même balise sur deux phrases consécutives : crée de VRAIS CONTRASTES entre chaque temps fort.
+  Exemple de courbe vivante :
+  • Phrase 1 (accroche vive qui interpelle) : [excited] ou [surprised] ou [curious] + ! ou ?
+  • Phrase 2 (bénéfice / relance) : [confident] ou [happy] ou [emphasis]
+  • Phrase 3 (preuve / confiance) : rupture vers [calm] ou [warm] (le contraste réveille l'oreille)
+  • Phrase finale (appel à l'action) : rebond clair avec [delighted] ou [excited] + !
+- Balises autorisées en anglais entre crochets : [excited], [curious], [surprised], [confident], [happy], [delighted], [warm], [empathetic], [calm], [serious], [satisfied], [emphasis], [soft], [pause].
+- Place toujours la balise d'émotion AU DÉBUT de la phrase (jamais au milieu d'un groupe nominal), max 1 balise d'émotion par phrase.
+- Utilise des retours à la ligne entre les blocs d'énergie différents et de la ponctuation expressive (!, ?, ...) pour forcer des montées et descentes de voix réelles.
+- Renvoie UNIQUEMENT le script prêt à être lu (aucun commentaire, aucun titre, aucun Markdown, aucun émoji).
 
 Texte à mettre en scène :
 {texte_brut}
@@ -471,7 +390,7 @@ Texte à mettre en scène :
 
 
 # ==========================================================
-# BARRE LATÉRALE : CLÉS API + CASTING DE VOIX
+# BARRE LATÉRALE : CLÉS + FAVORIS + RECHERCHE DE VOIX
 # ==========================================================
 with st.sidebar:
     st.header("⚙️ Configuration")
@@ -479,7 +398,39 @@ with st.sidebar:
     fish_key = st.text_input("Clé API Fish Audio", type="password")
 
     st.divider()
-    st.subheader("🗣️ Votre Voix (Timbre)")
+    st.subheader("⭐ Mes Voix Favorites")
+
+    if st.session_state.voix_favorites:
+        noms_favs = list(st.session_state.voix_favorites.keys())
+        choix_fav = st.radio(
+            "Sélection rapide (1 clic) :",
+            noms_favs,
+            key="radio_favoris",
+        )
+        col_f1, col_f2 = st.columns(2)
+        with col_f1:
+            if st.button("✅ Utiliser", use_container_width=True, key="btn_use_fav"):
+                st.session_state.voix_active_nom = choix_fav
+                st.session_state.voix_active_id = st.session_state.voix_favorites[choix_fav]
+                st.rerun()
+        with col_f2:
+            if st.button("🗑️ Retirer", use_container_width=True, key="btn_del_fav"):
+                del st.session_state.voix_favorites[choix_fav]
+                st.rerun()
+
+        with st.expander("💾 Sauvegarder mes favoris à vie dans app.py"):
+            lignes_code = ["VOIX_FAVORITES_PAR_DEFAUT = {"]
+            for nom_f, id_f in st.session_state.voix_favorites.items():
+                nom_ech = nom_f.replace('"', "'")
+                lignes_code.append(f'    "{nom_ech}": "{id_f}",')
+            lignes_code.append("}")
+            st.caption("Copiez ce bloc tout en haut de `app.py` sur GitHub pour ne plus jamais les retaper :")
+            st.code("\n".join(lignes_code), language="python")
+    else:
+        st.caption("Aucune favorite encore. Chargez une voix ci-dessous puis cliquez sur ⭐ Ajouter aux favoris.")
+
+    st.divider()
+    st.subheader("🗣️ Charger / Chercher une voix")
 
     col1, col2 = st.columns(2)
     with col1:
@@ -508,7 +459,7 @@ with st.sidebar:
                     except Exception as e:
                         st.error(f"Erreur : {e}")
 
-    nom_recherche = st.text_input("Chercher une voix (ex: french, narration, pub) :")
+    nom_recherche = st.text_input("Chercher (ex: french, pub, narration) :")
     if st.button("🔎 Rechercher", use_container_width=True):
         if not fish_key.strip() or not nom_recherche.strip():
             st.warning("Renseignez la clé Fish Audio et un mot-clé.")
@@ -523,46 +474,85 @@ with st.sidebar:
                 except Exception as e:
                     st.error(f"Erreur : {e}")
 
-    voice_id_choisi = ""
+    voix_selectionnee_biblio_id = ""
+    voix_selectionnee_biblio_nom = ""
     if st.session_state.voix_trouvees:
         options = {}
+        noms_bruts = {}
         for idx, v in enumerate(st.session_state.voix_trouvees, start=1):
             tag_txt = f" [{v['tags']}]" if v["tags"] else ""
             label = f"{idx}. {v['title']}{tag_txt} ({v['id'][:8]})"
             options[label] = v["id"]
-        choix_label = st.selectbox("Voix sélectionnée :", list(options.keys()))
-        voice_id_choisi = options[choix_label]
-        st.caption(f"ID actif : `{voice_id_choisi}`")
+            noms_bruts[label] = v["title"]
+
+        choix_label = st.selectbox("Résultats trouvés :", list(options.keys()))
+        voix_selectionnee_biblio_id = options[choix_label]
+        voix_selectionnee_biblio_nom = noms_bruts[choix_label]
+
+        col_b1, col_b2 = st.columns(2)
+        with col_b1:
+            if st.button("🎙️ Choisir", use_container_width=True):
+                st.session_state.voix_active_id = voix_selectionnee_biblio_id
+                st.session_state.voix_active_nom = voix_selectionnee_biblio_nom
+                st.rerun()
+        with col_b2:
+            if st.button("⭐ Favori", use_container_width=True):
+                st.session_state.voix_favorites[voix_selectionnee_biblio_nom] = voix_selectionnee_biblio_id
+                st.session_state.voix_active_id = voix_selectionnee_biblio_id
+                st.session_state.voix_active_nom = voix_selectionnee_biblio_nom
+                st.rerun()
+
+    st.divider()
+    st.caption("Ou ajoutez / utilisez un ID manuellement :")
+    nom_fav_manuel = st.text_input("Nom court (ex: Ma Voix Pub) :")
+    voice_id_manuel = st.text_input("ID ou lien Fish Audio :")
+    if st.button("⭐ Enregistrer cet ID en favori", use_container_width=True):
+        id_propre = extraire_id_propre(voice_id_manuel)
+        if not id_propre:
+            st.warning("Collez d'abord un ID ou lien Fish Audio.")
+        else:
+            nom_final = nom_fav_manuel.strip() or f"Voix {id_propre[:6]}"
+            st.session_state.voix_favorites[nom_final] = id_propre
+            st.session_state.voix_active_id = id_propre
+            st.session_state.voix_active_nom = nom_final
+            st.rerun()
+
+    # Résumé clair de la voix active
+    id_manuel_propre = extraire_id_propre(voice_id_manuel)
+    id_actif_final = id_manuel_propre or st.session_state.voix_active_id or voix_selectionnee_biblio_id
+    nom_actif_final = (
+        (nom_fav_manuel.strip() or "ID manuel")
+        if id_manuel_propre
+        else (st.session_state.voix_active_nom or voix_selectionnee_biblio_nom or "Aucune")
+    )
+
+    if id_actif_final:
+        st.success(f"🎙️ Voix active : **{nom_actif_final}** (`{id_actif_final[:10]}...`)")
     else:
-        st.info("Cliquez sur '👤 Mes voix' pour charger votre voix clonée.")
-
-    voice_id_manuel = st.text_input("Ou collez un ID / lien de voix :")
-    st.caption("Gemini Flash + Fish Audio s3-pro-free.")
-
-
-def recuperer_id_voix():
-    raw = voice_id_manuel.strip() if voice_id_manuel.strip() else voice_id_choisi
-    if not raw:
-        return ""
-    propre = raw.strip().split("?")[0].split("#")[0].rstrip("/")
-    return propre.split("/")[-1].strip()
+        st.info("Sélectionnez une voix favorite ou chargez vos voix ci-dessus.")
 
 
 # ==========================================================
-# INTERFACE PRINCIPALE : STUDIO VOIX OFF & MIXAGE PUB
+# INTERFACE PRINCIPALE : STUDIO VOIX OFF PUBLICITAIRE
 # ==========================================================
-st.title("🎙️ Studio Voix Off & Mixage Pub")
-st.write("Gardez votre timbre vocal, dirigez l'intonation selon l'objectif de la pub, et mixez votre musique de fond.")
+st.title("🎙️ Studio Voix Off Publicitaire IA")
+st.write("Gardez votre timbre vocal, attaquez avec vivacité dès la première seconde et variez l'intonation.")
 
-# --- ÉTAPE 1 : SCRIPT & DIRECTION D'INTONATION ---
-st.subheader("1. Script & Direction d'intonation")
+st.subheader("1. Direction d'intonation & Attaque vocale")
 
-objectif_vocal = st.selectbox(
-    "Objectif de la publicité / Style vocal :",
-    list(OBJECTIFS_VOCAUX.keys()),
-)
+col_dir1, col_dir2 = st.columns(2)
+with col_dir1:
+    attaque_ouverture = st.selectbox(
+        "Attaque d'ouverture (les 3 premières secondes) :",
+        list(ATTAQUES_OUVERTURE.keys()),
+    )
 
-# Met à jour vitesse & expressivité automatiquement quand on change d'objectif
+with col_dir2:
+    objectif_vocal = st.selectbox(
+        "Objectif global & courbe vocale :",
+        list(OBJECTIFS_VOCAUX.keys()),
+    )
+
 if objectif_vocal != st.session_state.dernier_objectif:
     st.session_state.dernier_objectif = objectif_vocal
     _, vit_def, exp_def = OBJECTIFS_VOCAUX[objectif_vocal]
@@ -570,36 +560,38 @@ if objectif_vocal != st.session_state.dernier_objectif:
     st.session_state.expressivite_voix = exp_def
 
 direction_perso = st.text_area(
-    "Comment voulez-vous que votre voix interprète ce texte ? (Optionnel mais très efficace) :",
+    "Consignes précises d'intonation (comment faire varier la voix sur ce script) :",
     height=80,
     placeholder=(
-        "Ex : Commencer compatissant et un peu fatigué sur le problème du soir, "
-        "puis monter en énergie joyeuse dès qu'on cite la marque, devenir très calme et rassurant "
-        "sur le paiement à la livraison, et finir chaleureux et entraînant sur l'appel WhatsApp."
+        "Ex : Attaquer très vif et rythmé sur la première phrase pour interpeller direct, "
+        "sourire et accélérer légèrement sur les bénéfices, ralentir avec un ton très rassurant sur la livraison, "
+        "et terminer énergique sur WhatsApp."
     ),
 )
 
+st.subheader("2. Votre script")
+
 texte_script = st.text_area(
-    "Votre script publicitaire :",
+    "Collez votre script publicitaire ici :",
     height=180,
-    placeholder="Collez ici votre script publicitaire...",
+    placeholder="Collez ici votre texte publicitaire...",
 )
 
 col_reg1, col_reg2 = st.columns(2)
 with col_reg1:
-    vitesse_voix = st.slider("Vitesse de lecture", 0.75, 1.35, step=0.02, key="vitesse_voix")
+    vitesse_voix = st.slider("Vitesse / Vivacité globale", 0.80, 1.35, step=0.02, key="vitesse_voix")
 with col_reg2:
     expressivite_voix = st.slider(
-        "Expressivité de l'intonation (relief vocal)",
-        0.55,
+        "Variation d'intonation (relief vocal)",
+        0.60,
         0.98,
         step=0.02,
         key="expressivite_voix",
-        help="Plus élevé = plus de variations d'intonation et d'émotion, tout en gardant le même timbre.",
+        help="Entre 0.86 et 0.94 : voix très vivante et expressive sans dénaturer votre timbre.",
     )
 
 garder_mots = st.checkbox(
-    "Conserver exactement mes mots (ajouter uniquement les variations d'intonation et pauses)",
+    "Conserver exactement mes mots (ajouter uniquement les variations d'intonation, ponctuation et pauses)",
     value=True,
 )
 
@@ -607,89 +599,15 @@ if texte_script.strip():
     nb_mots, duree_est = estimer_metriques_orales(texte_script, vitesse_voix)
     st.caption(f"📊 {nb_mots} mots • Durée estimée à x{vitesse_voix:.2f} : ~{duree_est} s")
 
-st.divider()
-
-# --- ÉTAPE 2 : MUSIQUE DE FOND & VOLUME RÉGLABLE ---
-st.subheader("2. Musique de fond & Ambiance (optionnel)")
-
-activer_musique = st.checkbox("🎵 Ajouter une musique de fond sous la voix off", value=True)
-
-volume_musique = 16
-if activer_musique:
-    volume_musique = st.slider(
-        "Volume de la musique de fond (%)",
-        min_value=5,
-        max_value=50,
-        value=16,
-        step=1,
-        help="Entre 12 % et 20 % est idéal en publicité : la musique crée l'ambiance sans jamais couvrir la voix.",
-    )
-
-    ambiance_musique = st.text_area(
-        "Décrivez l'ambiance musicale souhaitée :",
-        height=75,
-        placeholder="Ex : Afrobeat moderne doux et lumineux, guitare acoustique chaleureuse, rythme positif pour pub locale, 100 % instrumental sans voix...",
-    )
-
-    col_m1, col_m2 = st.columns(2)
-    with col_m1:
-        if st.button("✨ Créer le prompt musical (Gratuit)", use_container_width=True):
-            if not ambiance_musique.strip():
-                st.warning("Décrivez d'abord l'ambiance musicale souhaitée.")
-            else:
-                st.session_state.prompt_musique_pret = (
-                    f"Instrumental background music only (strictly no vocals, no singing, no lyrics), "
-                    f"warm commercial underscore leaving clear space for a voice-over. "
-                    f"Style & mood: {ambiance_musique.strip()}. Smooth loopable groove, clean modern production."
-                )
-
-    with col_m2:
-        if st.button("🎵 Générer via Gemini Lyria (API payante)", use_container_width=True):
-            if not gemini_key.strip():
-                st.error("Renseignez votre clé API Google Gemini dans le menu à gauche.")
-            elif not ambiance_musique.strip():
-                st.warning("Décrivez d'abord l'ambiance musicale souhaitée.")
-            else:
-                with st.spinner("🎵 Génération de la musique avec Gemini Lyria..."):
-                    try:
-                        st.session_state.musique_bytes = generer_musique_lyria(
-                            ambiance_musique.strip(), gemini_key.strip()
-                        )
-                        st.session_state.musique_source = "Musique générée par Gemini Lyria"
-                        st.success("🎵 Musique générée et prête pour le mixage !")
-                    except Exception as e:
-                        st.warning(str(e))
-
-    if st.session_state.prompt_musique_pret:
-        st.info("Copiez ce prompt dans l'application Gemini (Lyria gratuit) ou Suno, téléchargez le MP3, puis importez-le ci-dessous :")
-        st.code(st.session_state.prompt_musique_pret, language=None)
-
-    fichier_musique = st.file_uploader(
-        "Ou importez votre musique de fond (MP3 / WAV) :",
-        type=["mp3", "wav", "m4a", "ogg"],
-    )
-    if fichier_musique is not None:
-        st.session_state.musique_bytes = fichier_musique.read()
-        st.session_state.musique_source = f"Fichier importé : {fichier_musique.name}"
-
-    if st.session_state.musique_bytes:
-        st.caption(f"✅ Piste musicale active : {st.session_state.musique_source}")
-        st.audio(st.session_state.musique_bytes)
-
-st.divider()
-
-# --- ÉTAPE 3 : ENREGISTREMENT & MIXAGE ---
-st.subheader("3. Enregistrement & Mixage final")
-
-if st.button("🚀 Générer la voix off (et mixer si musique active)", type="primary", use_container_width=True):
+# --- BOUTON PRINCIPAL : COACHING + ENREGISTREMENT ---
+if st.button("🚀 Coacher l'intonation & Générer la voix off", type="primary", use_container_width=True):
     clean_gemini = gemini_key.strip()
     clean_fish = fish_key.strip()
-    clean_voice = recuperer_id_voix()
 
     if not texte_script.strip():
-        st.warning("Collez d'abord votre script publicitaire dans l'étape 1.")
-    elif not clean_fish or not clean_voice:
-        st.error("Renseignez votre clé Fish Audio et sélectionnez votre voix dans le menu à gauche.")
+        st.warning("Collez d'abord votre script ci-dessus.")
+    elif not clean_fish or not id_actif_final:
+        st.error("Renseignez votre clé Fish Audio et sélectionnez une voix (ou une favorite) dans le menu à gauche.")
     else:
         script_a_lire = texte_script.strip()
         erreur_blocage = False
@@ -700,9 +618,13 @@ if st.button("🚀 Générer la voix off (et mixer si musique active)", type="pr
                 erreur_blocage = True
             else:
                 prompt_coach = construire_prompt_coach_vocal(
-                    texte_script.strip(), objectif_vocal, direction_perso, garder_mots
+                    texte_script.strip(),
+                    attaque_ouverture,
+                    objectif_vocal,
+                    direction_perso,
+                    garder_mots,
                 )
-                with st.spinner("🎭 Direction artistique & coaching de l'intonation avec Gemini..."):
+                with st.spinner("🎭 Coaching de l'attaque et des variations d'intonation avec Gemini..."):
                     try:
                         script_a_lire = nettoyer_script_audio(appeler_gemini(prompt_coach, clean_gemini))
                         st.session_state.script_coache = script_a_lire
@@ -713,69 +635,64 @@ if st.button("🚀 Générer la voix off (et mixer si musique active)", type="pr
             st.session_state.script_coache = nettoyer_script_audio(script_a_lire)
 
         if not erreur_blocage:
-            with st.spinner("🎙️ Enregistrement avec votre voix (Fish Audio S3 Pro)..."):
+            with st.spinner("🎙️ Enregistrement en studio avec Fish Audio S3 Pro..."):
                 try:
                     voix_bytes, script_envoye = generer_audio_fish(
                         script_a_lire,
-                        clean_voice,
+                        id_actif_final,
                         vitesse_voix,
                         expressivite_voix,
                         clean_fish,
                     )
                     st.session_state.voix_bytes = voix_bytes
                     st.session_state.script_coache = script_envoye
-                    st.session_state.mix_bytes = None
                 except Exception as e:
                     st.error(f"Erreur Fish Audio : {e}")
-                    erreur_blocage = True
 
-        if not erreur_blocage and activer_musique and st.session_state.musique_bytes and st.session_state.voix_bytes:
-            with st.spinner(f"🎚️ Mixage voix off + musique de fond ({volume_musique} %)..."):
-                try:
-                    st.session_state.mix_bytes = mixer_voix_et_musique(
-                        st.session_state.voix_bytes,
-                        st.session_state.musique_bytes,
-                        volume_musique,
-                    )
-                except Exception as e:
-                    st.error(str(e))
-
-# --- AFFICHAGE PERSISTANT DES RÉSULTATS & RÉ-MIXAGE INSTANTANÉ ---
+# --- LECTEUR AUDIO + AJUSTEMENT FIN DU SCRIPT COACHÉ ---
 if st.session_state.voix_bytes:
+    st.divider()
     st.success("🎉 Voix off prête !")
-    st.markdown("**🎙️ Voix off seule :**")
     st.audio(st.session_state.voix_bytes, format="audio/mp3")
     st.download_button(
-        label="⬇️ Télécharger la voix seule (MP3)",
+        label="⬇️ Télécharger la voix off (MP3)",
         data=st.session_state.voix_bytes,
-        file_name="voix_off_seule.mp3",
+        file_name="voix_off_pub.mp3",
         mime="audio/mp3",
-        key="dl_voix_seule",
+        key="dl_voix_off",
     )
 
-    if activer_musique and st.session_state.musique_bytes:
-        if st.button(f"🎚️ Ré-ajuster uniquement le mixage au volume {volume_musique} % (instantané)"):
-            with st.spinner("🎚️ Mise à jour du mixage..."):
+if st.session_state.script_coache:
+    st.divider()
+    st.subheader("3. Ajustement fin de l'intonation (optionnel)")
+    st.caption(
+        "Vous pouvez modifier directement les balises ([excited], [curious], [confident], [warm], [calm], [delighted], [pause]) "
+        "ou ajouter un '!' puis ré-enregistrer sans repasser par Gemini :"
+    )
+    script_modifie = st.text_area(
+        "Script coaché prêt pour Fish Audio :",
+        value=st.session_state.script_coache,
+        height=170,
+        key="zone_script_coache",
+    )
+    if st.button("🔁 Ré-enregistrer uniquement ce script ajusté (Fish Audio)", use_container_width=True):
+        clean_fish = fish_key.strip()
+        if not clean_fish or not id_actif_final:
+            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans le menu à gauche.")
+        elif not script_modifie.strip():
+            st.warning("Le script est vide.")
+        else:
+            with st.spinner("🎙️ Nouvel enregistrement avec vos ajustements..."):
                 try:
-                    st.session_state.mix_bytes = mixer_voix_et_musique(
-                        st.session_state.voix_bytes,
-                        st.session_state.musique_bytes,
-                        volume_musique,
+                    voix_bytes, script_envoye = generer_audio_fish(
+                        script_modifie,
+                        id_actif_final,
+                        vitesse_voix,
+                        expressivite_voix,
+                        clean_fish,
                     )
+                    st.session_state.voix_bytes = voix_bytes
+                    st.session_state.script_coache = script_envoye
+                    st.rerun()
                 except Exception as e:
-                    st.error(str(e))
-
-    if st.session_state.mix_bytes:
-        st.markdown(f"**🎬 Spot publicitaire mixé (Voix + Musique à {volume_musique} %) :**")
-        st.audio(st.session_state.mix_bytes, format="audio/mp3")
-        st.download_button(
-            label="⬇️ Télécharger le spot mixé (MP3)",
-            data=st.session_state.mix_bytes,
-            file_name="spot_pub_mixe.mp3",
-            mime="audio/mp3",
-            key="dl_spot_mixe",
-        )
-
-    if st.session_state.script_coache:
-        with st.expander("Voir le script coaché envoyé à Fish Audio (avec balises d'intonation)"):
-            st.write(st.session_state.script_coache)
+                    st.error(f"Erreur Fish Audio : {e}")
