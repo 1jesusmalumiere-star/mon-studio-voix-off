@@ -21,8 +21,8 @@ MODELES_GEMINI_GRATUITS = [
     "gemini-4-hydrogen",
 ]
 
-FISH_TTS_URL = "https://api.fish.audio/v1/tts"
-FISH_MODEL_URL = "https://api.fish.audio/model"
+FISH_TTS_URL = "https://" + "api.fish.audio/v1/tts"
+FISH_MODEL_URL = "https://" + "api.fish.audio/model"
 FISH_FREE_MODEL = "s3-pro-free"
 
 BALISES_FISH_AUTORISEES = {
@@ -150,7 +150,6 @@ def estimer_metriques_orales(texte, vitesse=1.0):
     sans_balises = re.sub(r"\[[^\[\]]+\]", " ", texte or "")
     mots = re.findall(r"\b\w+(?:['’-]\w+)*\b", sans_balises, flags=re.UNICODE)
     nb_mots = len(mots)
-    # Cadence orale française publicitaire moyenne : ~2.55 mots/seconde à vitesse 1.0
     vitesse_sure = max(0.7, float(vitesse))
     duree_sec = round(nb_mots / (2.55 * vitesse_sure)) if nb_mots else 0
     return nb_mots, duree_sec
@@ -307,7 +306,7 @@ def appeler_gemini(prompt, api_key, force_json=False):
     derniere_erreur = "Aucun modèle Gemini gratuit n'a répondu."
 
     for modele in MODELES_GEMINI_GRATUITS:
-        url = f"[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){modele}:generateContent"
+        url = "https://" + f"[generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/){modele}:generateContent"
         headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
         payload = {
             "contents": [{"parts": [{"text": prompt}]}],
@@ -362,9 +361,7 @@ def appeler_gemini(prompt, api_key, force_json=False):
                     continue
                 break
             if resp.status_code == 404:
-                # Modèle temporairement indisponible : passer directement au modèle suivant
                 break
-            # Erreur client 400 : inutile de réessayer le même modèle, on tente le suivant
             break
 
     raise RuntimeError(derniere_erreur)
@@ -845,7 +842,6 @@ with onglet_texte:
         ],
     )
 
-    # Met à jour la vitesse par défaut uniquement quand l'utilisateur change d'ambiance
     if ambiance != st.session_state.derniere_ambiance:
         st.session_state.derniere_ambiance = ambiance
         st.session_state.vitesse_txt = (
