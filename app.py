@@ -7,11 +7,76 @@ st.set_page_config(page_title="Studio Voix Off IA", page_icon="🎙️", layout=
 st.title("🎙️ Mon Studio Voix Off IA")
 st.write("Générez des voix off publicitaires ou explicatives avec votre voix clonée.")
 
+if "voix_trouvees" not in st.session_state:
+    st.session_state.voix_trouvees = []
+
+
+def charger_voix_fish(api_key, recherche_nom=""):
+    url = "https://api.fish.audio/model"
+    headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
+    if recherche_nom.strip():
+        params = {"title": recherche_nom.strip(), "page_size": 15}
+    else:
+        params = {"self": "true", "page_size": 20}
+
+    resp = requests.get(url, headers=headers, params=params, timeout=20)
+    if not resp.ok:
+        raise Exception(f"Code {resp.status_code} : {resp.text}")
+    items = resp.json().get("items", [])
+    resultats = []
+    for v in items:
+        vid = v.get("_id") or v.get("id")
+        titre = v.get("title", "Voix sans nom")
+        if vid:
+            resultats.append({"id": vid, "title": titre})
+    return resultats
+
+
 with st.sidebar:
     st.header("⚙️ Configuration")
     gemini_key = st.text_input("Clé API Google Gemini", type="password")
     fish_key = st.text_input("Clé API Fish Audio", type="password")
-    voice_id = st.text_input("ID de votre voix (reference_id)")
+
+    st.divider()
+    st.subheader("🗣️ Choisir votre voix")
+
+    if st.button("🔍 Charger mes voix Fish Audio"):
+        if not fish_key.strip():
+            st.warning("Collez d'abord votre clé API Fish Audio ci-dessus.")
+        else:
+            try:
+                voix = charger_voix_fish(fish_key.strip())
+                st.session_state.voix_trouvees = voix
+                if voix:
+                    st.success(f"{len(voix)} voix trouvée(s) !")
+                else:
+                    st.info("Aucune voix trouvée sur ce compte. Essayez la recherche par nom ci-dessous.")
+            except Exception as e:
+                st.error(f"Erreur chargement voix : {e}")
+
+    nom_recherche = st.text_input("Ou chercher votre voix publique par son nom :")
+    if st.button("🔎 Chercher par nom"):
+        if not fish_key.strip() or not nom_recherche.strip():
+            st.warning("Renseignez la clé Fish Audio et le nom de la voix.")
+        else:
+            try:
+                voix = charger_voix_fish(fish_key.strip(), nom_recherche)
+                st.session_state.voix_trouvees = voix
+                if voix:
+                    st.success(f"{len(voix)} voix trouvée(s) !")
+                else:
+                    st.warning("Aucune voix publique trouvée avec ce nom.")
+            except Exception as e:
+                st.error(f"Erreur recherche : {e}")
+
+    voice_id_choisi = ""
+    if st.session_state.voix_trouvees:
+        options = {f"{v['title']} ({v['id'][:8]}...)": v["id"] for v in st.session_state.voix_trouvees}
+        choix_label = st.selectbox("Sélectionnez votre voix :", list(options.keys()))
+        voice_id_choisi = options[choix_label]
+        st.caption(f"ID utilisé : `{voice_id_choisi}`")
+
+    voice_id_manuel = st.text_input("Ou collez un ID manuellement (optionnel) :")
     st.caption("Utilise Gemini (gratuit) et Fish Audio s3-pro-free (0 $).")
 
 ambiance = st.radio(
@@ -34,7 +99,7 @@ vitesse = st.slider("Vitesse de la voix", min_value=0.7, max_value=1.4, value=vi
 texte_brut = st.text_area(
     "Votre texte :",
     height=180,
-    placeholder="Ex : Découvrez notre nouvelle formation pour maîtriser le montage vidéo en 7 jours..."
+    placeholder="Ex : Bonjour et bienvenue au Panier de PiJé ! Nous vendons du ndolè propre..."
 )
 
 
@@ -111,12 +176,15 @@ def generer_audio_fish(texte, ref_id, speed, api_key):
 if st.button("🚀 Générer la voix off", type="primary"):
     clean_gemini = gemini_key.strip()
     clean_fish = fish_key.strip()
-    clean_voice = voice_id.strip().rstrip("/").split("/")[-1].split("?")[0]
+    raw_voice = voice_id_manuel.strip() if voice_id_manuel.strip() else voice_id_choisi
+    clean_voice = raw_voice.strip().rstrip("/").split("/")[-1].split("?")[0]
 
     if not texte_brut.strip():
         st.warning("Veuillez saisir un texte.")
-    elif not clean_fish or not clean_voice:
-        st.error("Veuillez renseigner votre clé API Fish Audio et votre ID de voix dans le menu à gauche.")
+    elif not clean_fish:
+        st.error("Veuillez renseigner votre clé API Fish Audio dans le menu à gauche.")
+    elif not clean_voice:
+        st.error("Cliquez sur '🔍 Charger mes voix Fish Audio' à gauche pour sélectionner votre voix.")
     else:
         script_final = texte_brut.strip()
 
