@@ -1,119 +1,25 @@
 import json
-import re
 import time
-import unicodedata
 import streamlit as st
 import requests
 
-# Configuration de la page
-st.set_page_config(
-    page_title="Studio Pub Stratégique & Voix Off IA",
-    page_icon="🎙️",
-    layout="centered"
-)
+st.set_page_config(page_title="Studio Pub Stratégique & Voix Off IA", page_icon="🎙️", layout="centered")
 
 st.title("🎙️ Studio Pub Stratégique & Voix Off IA")
-st.write("Concevez des publicités à haute conversion, 100% orales et conformes aux exigences Meta Ads.")
+st.write("Créez des publicités conformes Meta/Facebook, bâties sur la psychologie et la confiance.")
 
-# --- Initialisation sécurisée du Session State ---
 if "voix_trouvees" not in st.session_state:
     st.session_state.voix_trouvees = []
 if "propositions_pub" not in st.session_state:
     st.session_state.propositions_pub = None
 if "script_pub" not in st.session_state:
     st.session_state.script_pub = ""
-if "audio_pub_bytes" not in st.session_state:
-    st.session_state.audio_pub_bytes = None
-if "audio_txt_bytes" not in st.session_state:
-    st.session_state.audio_txt_bytes = None
-
-# --- Balises Fish Audio autorisées ---
-BALISES_FISH_AUTORISEES = {
-    "curious", "confident", "excited", "calm", "happy", "delighted", "satisfied"
-}
-
-# --- Utilitaires de nettoyage et parsing ---
-
-def nettoyer_script_tts(texte: str) -> str:
-    """
-    Nettoie le texte pour la synthèse vocale :
-    - Supprime les émojis
-    - Supprime le markdown (*, **, _, #, `, etc.)
-    - Supprime les indications scéniques entre parenthèses
-    - Préserve STRICTEMENT les balises Fish Audio autorisées [tag] et élimine les autres
-    - Normalise les espaces et la ponctuation
-    """
-    if not texte:
-        return ""
-
-    # 1. Traitement des crochets : ne conserver que les balises Fish Audio autorisées
-    def filtrer_balise(match):
-        contenu = match.group(1).strip().lower()
-        if contenu in BALISES_FISH_AUTORISEES:
-            return f"[{contenu}]"
-        return ""
-
-    texte = re.sub(r"\[(.*?)\]", filtrer_balise, texte)
-
-    # 2. Supprimer les indications de mise en scène entre parenthèses ex: (voix souriante), (musique)
-    texte = re.sub(r"\([^)]*\)", "", texte)
-
-    # 3. Supprimer le formatage Markdown
-    texte = re.sub(r"[*_~`#>]", "", texte)
-
-    # 4. Supprimer les émojis et symboles non vocaux
-    caracteres_propres = []
-    for char in texte:
-        cat = unicodedata.category(char)
-        # Exclure les symboles spéciaux, pictographes et emojis
-        if cat.startswith("S") and char not in "€$£%+=/°":
-            continue
-        if ord(char) > 0x1F600 and ord(char) < 0x1FAFF:  # Plages emojis étendues
-            continue
-        if ord(char) > 0x2600 and ord(char) < 0x27BF:   # Symboles divers
-            continue
-        caracteres_propres.append(char)
-    texte = "".join(caracteres_propres)
-
-    # 5. Normaliser les espaces et sauts de ligne
-    lignes = [re.sub(r"\s+", " ", l).strip() for l in texte.splitlines()]
-    texte_final = " ".join([l for l in lignes if l])
-    return texte_final.strip()
 
 
-def parser_json_gemini(texte: str) -> dict:
-    """
-    Parseur JSON tolérant aux préambules, postambules et blocs Markdown de Gemini.
-    """
-    propre = texte.strip()
-
-    # Extraction si présent dans un bloc de code markdown
-    if "```" in propre:
-        match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", propre)
-        if match:
-            propre = match.group(1).strip()
-
-    # Extraction entre la première accolade ouvrante et la dernière fermante
-    if not (propre.startswith("{") and propre.endswith("}")):
-        debut = propre.find("{")
-        fin = propre.rfind("}")
-        if debut != -1 and fin != -1 and fin > debut:
-            propre = propre[debut:fin + 1]
-
-    try:
-        return json.loads(propre)
-    except json.JSONDecodeError:
-        # Nettoyage des caractères de contrôle invisibles si nécessaire
-        propre_nettoye = re.sub(r"[\x00-\x1f\x7f-\x9f]", lambda m: "\n" if m.group(0) in "\n\r" else " ", propre)
-        return json.loads(propre_nettoye)
-
-
-# --- Fonctions API avec Retry & Fallback ---
-
-def charger_voix_fish(api_key: str, mode: str = "self", recherche: str = ""):
+def charger_voix_fish(api_key, mode="self", recherche=""):
     url = "https://api.fish.audio/model"
     headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
-    
+
     if mode == "self":
         params = {"self": "true", "page_size": 25}
     elif mode == "fr_pro":
@@ -121,10 +27,10 @@ def charger_voix_fish(api_key: str, mode: str = "self", recherche: str = ""):
     else:
         params = {"title": recherche.strip(), "sort_by": "score", "page_size": 25}
 
-    resp = requests.get(url, headers=headers, params=params, timeout=25)
+    resp = requests.get(url, headers=headers, params=params, timeout=20)
     if not resp.ok:
         raise Exception(f"Code {resp.status_code} : {resp.text}")
-    
+
     items = resp.json().get("items", [])
     resultats = []
     for v in items:
@@ -136,66 +42,50 @@ def charger_voix_fish(api_key: str, mode: str = "self", recherche: str = ""):
     return resultats
 
 
-def appeler_gemini(prompt: str, api_key: str, force_json: bool = False, max_retries_par_modele: int = 2) -> str:
-    """
-    Appel sécurisé à Gemini avec basculement automatique de modèle et réessais.
-    """
+def appeler_gemini(prompt, api_key, force_json=False):
     modeles_gratuits = [
         "gemini-3.8-flash",
         "gemini-3.6-flash",
         "gemini-3.5-flash-lite",
         "gemini-4-hydrogen"
     ]
-    
     derniere_erreur = ""
+
     for modele in modeles_gratuits:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{modele}:generateContent"
         headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
         payload = {"contents": [{"parts": [{"text": prompt}]}]}
-        
         if force_json:
             payload["generationConfig"] = {
                 "responseMimeType": "application/json",
-                "temperature": 0.65
-            }
-        else:
-            payload["generationConfig"] = {
                 "temperature": 0.7
             }
 
-        for tentative in range(max_retries_par_modele):
-            try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=50)
-                if resp.ok:
-                    data = resp.json()
-                    candidates = data.get("candidates", [])
-                    if candidates:
-                        parts = candidates[0].get("content", {}).get("parts", [])
-                        if parts:
-                            return parts[0].get("text", "").strip()
-                
-                derniere_erreur = f"{modele} (Tentative {tentative + 1}) -> Code {resp.status_code} : {resp.text}"
-                if resp.status_code in (429, 500, 502, 503, 504):
-                    time.sleep(1.2 * (tentative + 1))
-                    continue
-                else:
-                    break  # Erreur client non temporaire (ex: 400), passer au modèle suivant
-            except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-                derniere_erreur = f"{modele} -> Erreur réseau : {e}"
-                time.sleep(1.2 * (tentative + 1))
-                continue
+        resp = requests.post(url, headers=headers, json=payload, timeout=50)
+        if resp.ok:
+            return resp.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+        derniere_erreur = f"{modele} -> Code {resp.status_code} : {resp.text}"
+        if resp.status_code in (429, 500, 502, 503, 504):
+            time.sleep(1)
+            continue
+        break
 
-    raise Exception(f"Échec de l'ensemble des modèles Gemini. Détails : {derniere_erreur}")
+    raise Exception(derniere_erreur)
 
 
-def generer_audio_fish(texte: str, ref_id: str, speed: float, api_key: str, max_retries: int = 3) -> bytes:
-    """
-    Génération audio Fish Audio avec nettoyage anti-émoji et retry intelligent pour le palier gratuit.
-    """
-    texte_propre = nettoyer_script_tts(texte)
-    if not texte_propre:
-        raise Exception("Le script audio est vide après nettoyage.")
+def parser_json_gemini(texte):
+    propre = texte.strip()
+    if propre.startswith("```"):
+        lignes = propre.splitlines()
+        if lignes[0].startswith("```"):
+            lignes = lignes[1:]
+        if lignes and lignes[-1].startswith("```"):
+            lignes = lignes[:-1]
+        propre = "\n".join(lignes).strip()
+    return json.loads(propre)
 
+
+def generer_audio_fish(texte, ref_id, speed, api_key):
     url = "https://api.fish.audio/v1/tts"
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -203,73 +93,55 @@ def generer_audio_fish(texte: str, ref_id: str, speed: float, api_key: str, max_
         "model": "s3-pro-free"
     }
     payload = {
-        "text": texte_propre,
+        "text": texte,
         "reference_id": ref_id,
         "format": "mp3"
     }
     if round(float(speed), 2) != 1.0:
         payload["prosody"] = {"speed": round(float(speed), 2), "volume": 0}
 
-    derniere_err = ""
-    for tentative in range(max_retries):
-        try:
-            resp = requests.post(url, headers=headers, json=payload, timeout=90)
-            if resp.ok:
-                return resp.content
-            
-            derniere_err = f"Code {resp.status_code} : {resp.text}"
-            if resp.status_code in (429, 500, 502, 503, 504):
-                time.sleep(1.5 * (tentative + 1))
-                continue
-            else:
-                break
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
-            derniere_err = f"Erreur réseau/timeout : {e}"
-            time.sleep(1.5 * (tentative + 1))
-            continue
-
-    raise Exception(f"Échec Fish Audio ({max_retries} essais) : {derniere_err}")
+    resp = requests.post(url, headers=headers, json=payload, timeout=90)
+    if not resp.ok:
+        raise Exception(f"Code {resp.status_code} — Détail : {resp.text}")
+    return resp.content
 
 
-# --- Barre latérale : Clés API & Casting de voix ---
+# --- Barre latérale : Clés + Casting de voix ---
 with st.sidebar:
     st.header("⚙️ Configuration")
     gemini_key = st.text_input("Clé API Google Gemini", type="password")
     fish_key = st.text_input("Clé API Fish Audio", type="password")
-    st.divider()
 
+    st.divider()
     st.subheader("🗣️ Casting de Voix")
+
     col1, col2 = st.columns(2)
     with col1:
         if st.button("👤 Mes voix", use_container_width=True):
             if not fish_key.strip():
-                st.warning("Renseignez votre clé Fish Audio.")
+                st.warning("Collez votre clé Fish Audio.")
             else:
                 try:
-                    with st.spinner("Chargement de vos voix..."):
-                        st.session_state.voix_trouvees = charger_voix_fish(fish_key.strip(), mode="self")
+                    st.session_state.voix_trouvees = charger_voix_fish(fish_key.strip(), mode="self")
                 except Exception as e:
                     st.error(f"Erreur : {e}")
-
     with col2:
         if st.button("🇫🇷 Voix FR Pro", use_container_width=True):
             if not fish_key.strip():
-                st.warning("Renseignez votre clé Fish Audio.")
+                st.warning("Collez votre clé Fish Audio.")
             else:
                 try:
-                    with st.spinner("Chargement des voix françaises..."):
-                        st.session_state.voix_trouvees = charger_voix_fish(fish_key.strip(), mode="fr_pro")
+                    st.session_state.voix_trouvees = charger_voix_fish(fish_key.strip(), mode="fr_pro")
                 except Exception as e:
                     st.error(f"Erreur : {e}")
 
-    nom_recherche = st.text_input("Chercher une voix (ex: french, pub, narrateur) :")
+    nom_recherche = st.text_input("Chercher une voix (ex: french, narration, pub) :")
     if st.button("🔎 Rechercher dans la bibliothèque", use_container_width=True):
         if not fish_key.strip() or not nom_recherche.strip():
-            st.warning("Clé Fish Audio et mot-clé requis.")
+            st.warning("Renseignez la clé Fish Audio et un mot-clé.")
         else:
             try:
-                with st.spinner("Recherche..."):
-                    st.session_state.voix_trouvees = charger_voix_fish(fish_key.strip(), mode="search", recherche=nom_recherche)
+                st.session_state.voix_trouvees = charger_voix_fish(fish_key.strip(), mode="search", recherche=nom_recherche)
             except Exception as e:
                 st.error(f"Erreur : {e}")
 
@@ -287,32 +159,31 @@ with st.sidebar:
         st.info("Cliquez sur '👤 Mes voix' ou '🇫🇷 Voix FR Pro' pour charger des voix.")
 
     voice_id_manuel = st.text_input("Ou collez un ID de voix manuellement :")
-    st.caption("Modèles optimisés : Gemini Flash + Fish Audio S3 Pro.")
+    st.caption("Modèles gratuits : Gemini Flash + Fish Audio s3-pro-free.")
 
 
-def recuperer_id_voix() -> str:
+def recuperer_id_voix():
     raw = voice_id_manuel.strip() if voice_id_manuel.strip() else voice_id_choisi
-    if not raw:
-        return ""
     return raw.strip().rstrip("/").split("/")[-1].split("?")[0]
 
 
 # --- Onglets principaux ---
 onglet_pub, onglet_texte = st.tabs([
-    "🧠 Stratégie Pub & Voix Off (2 Approches)",
-    "🎙️ Amélioration & Lecture de Texte"
+    "🧠 Stratégie Pub (2 Approches Pro)",
+    "🎙️ Lire / Améliorer mon texte"
 ])
 
 # ==========================================================
-# ONGLET 1 : STRATÈGE PUBLICITAIRE & CONFORMITÉ META
+# ONGLET 1 : STRATÈGE MARKETING + CONFORMITÉ FACEBOOK + 2 APPROCHES
 # ==========================================================
 with onglet_pub:
-    st.subheader("1. Brief Stratégique & Réalité Terrain")
+    st.subheader("1. Définissez votre objectif et votre réalité")
+
     type_pub = st.radio(
-        "Objectif prioritaire de la campagne :",
+        "Type de campagne :",
         [
-            "📦 Publicité Produit / Service (Action rapide, déclenchement immédiat de messages et ventes)",
-            "🏢 Publicité Institutionnelle / Entreprise (Notoriété, autorité, crédibilité de structure et confiance durable)"
+            "📦 Publicité Produit / Service (Objectif : déclencher des ventes et contacts immédiats)",
+            "🏢 Publicité Institutionnelle / Entreprise (Objectif : bâtir la confiance, l'image et la crédibilité)"
         ]
     )
 
@@ -320,287 +191,250 @@ with onglet_pub:
     with col_a:
         nom_entite = st.text_input(
             "Nom du produit, service ou entreprise :",
-            placeholder="Ex : Le Panier Frais / Cabinet Orbinov"
+            placeholder="Ex : Le Panier de PiJé / Société XYZ"
         )
         cible = st.text_input(
-            "Cible précise :",
-            placeholder="Ex : Professionnels débordés / Familles urbaines"
+            "Qui voulez-vous toucher (Cible) ?",
+            placeholder="Ex : Familles actives à Yaoundé / Directeurs d'entreprises"
         )
     with col_b:
         point_contact = st.text_input(
             "Point de contact à maximiser :",
-            placeholder="Ex : Écrire 'DISPO' sur WhatsApp au +237... / Cliquer sur Messenger"
+            placeholder="Ex : Écrire 'NDOLÈ' sur WhatsApp / Envoyer un message / Visiter le local à Bastos"
         )
         duree = st.select_slider(
-            "Format sonore cible :",
-            options=["20 sec (Court / Reels)", "30 sec (Standard Pub)", "45 sec (Argumenté)", "60 sec (Complet / Histoire)"],
+            "Durée visée :",
+            options=["20 sec (Court/Reels)", "30 sec (Standard Pub)", "45 sec (Persuasif)", "60 sec (Institutionnel/Complet)"],
             value="30 sec (Standard Pub)"
         )
 
     offre_details = st.text_area(
-        "Ce que vous proposez et le problème concret résolu :",
-        height=100,
-        placeholder="Ex : Préparation et livraison de repas sains prêts en 5 min. Fait gagner 2h de cuisine chaque soir sans compromis sur le goût..."
+        "Ce que vous proposez et ses vrais bénéfices :",
+        height=95,
+        placeholder="Ex : Ndolè déjà trié, lavé, prêt à cuire (frais, congelé ou sec). Fait gagner 2h de préparation en cuisine..."
     )
 
     preuves_confiance = st.text_area(
-        "Preuves de réalité & Éléments de réassurance (Lieu, méthode, garanties) :",
+        "Preuves de réalité & Confiance (pour prouver que c'est sérieux et réel) :",
         height=85,
-        placeholder="Ex : Boutique physique visitable à Yaoundé, paiement à la réception du colis, vidéo de préparation en direct, plus de 300 clients réguliers..."
+        placeholder="Ex : Préparation visible en vidéo, paiement à la livraison à Yaoundé, boutique physique visitable, clients réguliers, entreprise déclarée depuis 5 ans..."
     )
 
     conformite_fb = st.checkbox(
-        "🛡️ Calibrer selon les normes publicitaires Meta / Facebook Ads (Non accusateur, crédible, sans fausses promesses)",
+        "🛡️ Respecter strictement les règles Facebook / Meta Ads (pas d'accusation personnelle, pas de fausses promesses)",
         value=True
     )
 
-    if st.button("🧠 Générer les 2 Approches Publicitaires Stratégiques", type="primary"):
+    if st.button("🧠 Analyser & Proposer les 2 meilleures approches", type="primary"):
         if not gemini_key.strip():
-            st.error("Veuillez renseigner votre clé API Google Gemini dans le volet latéral gauche.")
+            st.error("Renseignez votre clé API Google Gemini dans le menu à gauche.")
         elif not nom_entite.strip() or not offre_details.strip():
-            st.warning("Veuillez remplir au minimum le nom de l'entité et les détails de l'offre.")
+            st.warning("Indiquez au moins le nom et ce que vous proposez.")
         else:
             est_institutionnel = "Institutionnelle" in type_pub
-            
-            cadre_meta = (
-                "RÈGLES STRICTES DE CONFORMITÉ META / FACEBOOK ADS (ZONE OPTIMALE) :\n"
-                "- Ne jamais employer d'attaques personnelles directes sur un état négatif (Bannir : 'Vous êtes fauché', 'Vous êtes malade/en surpoids', 'Vous galérez').\n"
-                "- Recommence par des situations de vie partagées, des constats observés ou le désir de simplification.\n"
-                "- Bannir toute promesse financière/médicale irréaliste ('100% garanti sans effort', 'Devenez riche en 48h').\n"
-                "- Conserver un ton commercial percutant, énergique et authentique sans affadir les vrais bénéfices."
+            regle_meta = (
+                "CONTRAINTES FACEBOOK / META ADS OBLIGATOIRES :\n"
+                "- N'utilise JAMAIS de formulation accusatrice visant les attributs personnels du spectateur (ex: ne dis pas 'Vous avez des difficultés financières', 'Vous êtes fatigué/malade/en surpoids', 'Vous galérez'). Parle plutôt d'expériences générales, de situations positives ou de ceux qui recherchent une solution.\n"
+                "- Aucune promesse miracle, garantie absolue irréaliste ('100% garanti sans effort') ni fausse urgence trompeuse.\n"
+                "- Ton authentique, respectueux et centré sur la valeur réelle."
                 if conformite_fb else
-                "Style libre, direct et axé sur la persuasion commerciale."
+                "Style libre mais réaliste et crédible."
             )
 
-            cadre_positionnement = (
-                "NATURE : PUBLICITÉ INSTITUTIONNELLE / AUTORITÉ DE MARQUE.\n"
-                "Objectif : Asseoir la légitimité, la structure, la vision et le sérieux organisationnel. Pas de promo agressive, mais un sentiment de partenariat solide et fiable."
+            consigne_type = (
+                "C'est une PUBLICITÉ INSTITUTIONNELLE (Présentation d'entreprise / marque). "
+                "L'objectif n'est pas de crier une promo agressive, mais d'installer l'autorité, les valeurs, la fiabilité, "
+                "le sérieux organisationnel et l'envie d'entrer en relation durable."
                 if est_institutionnel else
-                "NATURE : PUBLICITÉ PRODUIT / SERVICE (RÉPONSE DIRECTE).\n"
-                "Objectif : Capter l'attention dès les 3 premières secondes, prouver la valeur concrète, éliminer la peur de l'arnaque et déclencher une prise de contact fluide et immédiate."
+                "C'est une PUBLICITÉ PRODUIT / SERVICE (Réponse directe). "
+                "L'objectif est de capter l'attention en 3 secondes, montrer le bénéfice concret, briser le doute 'est-ce réel ?', "
+                "et rendre le passage au point de contact irrésistible et sans friction."
             )
 
             prompt_stratege = f"""
-Tu es un Directeur de Création Publicitaire Senior et Copywriter d'élite francophone, expert en psychologie de vente orale et en conformité Meta Ads.
+Tu es un stratège en psychologie publicitaire, copywriter senior et expert des règles Meta/Facebook Ads.
 
-BRIEF DE CAMPAGNE :
-{cadre_positionnement}
-Nom : {nom_entite}
-Offre & Bénéfices : {offre_details}
-Cible : {cible if cible else "Audience qualifiée pertinente"}
-Preuves de réalité / Confiance : {preuves_confiance if preuves_confiance else "Non précisées (mettre en avant la transparence, la proximité et le sérieux)"}
-Point de contact principal : {point_contact if point_contact else "Message privé / WhatsApp"}
-Durée estimée : {duree}
+Analyse ce brief :
+- Nature : {consigne_type}
+- Nom : {nom_entite}
+- Offre & Bénéfices : {offre_details}
+- Cible : {cible if cible else "Grand public pertinent"}
+- Preuves de réalité / Confiance fournies : {preuves_confiance if preuves_confiance else "Non précisées (recommande d'en ajouter ou reste très factuel et transparent)"}
+- Point de contact à maximiser : {point_contact if point_contact else "Message privé / WhatsApp"}
+- Durée cible par script : {duree}
 
-{cadre_meta}
+{regle_meta}
 
-DIRECTIVES DE RÉDACTION STRICTES (ANTI-CLICHÉS IA & VOIX ORALE NATURELLE) :
-1. INTERDICTION ABSOLUE des clichés robotiques d'IA : "Dans un monde où...", "Ne cherchez plus !", "Découvrez la révolution...", "Faites passer votre X au niveau supérieur", "N'attendez plus !", "Plongez dans l'univers de...", "Que vous soyez X ou Y...".
-2. ÉCRITURE STRICTEMENT PARLÉE : Rédige pour l'oreille d'un être humain. Phrases au rythme vivant, courtes respirations avec une ponctuation orale précise (virgules, points). Un ton direct, chaleureux et percutant, adapté à la culture francophone réelle.
-3. PREUVES DE RÉALITÉ : Intègre naturellement les éléments concrets (lieu, paiement sécurisé/à la livraison, réactivité) pour briser la méfiance.
-4. TRANSITION VERS LE CONTACT : La fin du script doit rendre le passage à l'action naturel, simple et sans friction.
-5. BALISES D'INTONATION FISH AUDIO : Insère au maximum une balise en anglais entre crochets par phrase choisie STRICTEMENT parmi : [curious], [confident], [excited], [calm], [happy], [delighted], [satisfied]. Place la balise en début de phrase ou juste avant l'intonation clé. Le texte doit être prêt à être lu sans aucune note de mise en scène.
+Mission :
+1. Choisis les DEUX approches psychologiques et publicitaires les PLUS appropriées pour ce cas précis (elles doivent être vraiment différentes l'une de l'autre dans leur angle d'attaque).
+2. Intègre subtilement les preuves de réalité pour rassurer le client ("c'est réel, c'est sérieux").
+3. Optimise la fin de chaque script pour maximiser le point de contact avec une micro-action facile et rassurante.
+4. Dans chaque "script", insère des balises d'intonation Fish Audio en anglais entre crochets ([curious], [confident], [excited], [calm], [happy], [delighted], [satisfied], maximum 1 balise par phrase) pour maintenir l'attention à l'oral. Le champ "script" doit contenir UNIQUEMENT le texte prêt à être lu par la voix off.
 
-Génère DEUX approches stratégiques avec des angles d'attaque psychologiques nettement distincts.
-
-RÉPONDS STRICTEMENT AU FORMAT JSON VALIDE SUIVANT :
+Réponds STRICTEMENT en JSON valide selon cette structure exacte :
 {{
-  "diagnostic": "2 phrases d'analyse sur le verrou psychologique principal et l'axe de confiance.",
+  "diagnostic": "2 phrases max sur le défi psychologique de ce produit/entreprise et comment inspirer confiance.",
   "approche_a": {{
-    "titre": "Nom percutant de l'Approche A (ex : L'Angle de la Preuve Concrète & Transparence)",
-    "psychologie": "Pourquoi cet angle convertit cette cible précise (2 phrases).",
-    "confiance_et_meta": "Comment cet angle prouve la réalité et respecte les règles publicitaires (1-2 phrases).",
-    "script": "Script complet 100% oral avec balises [tag] intégrées..."
+    "titre": "Nom court de l'Approche A (ex: L'Angle Preuve & Transparence)",
+    "psychologie": "Pourquoi cet angle fonctionne psychologiquement sur cette cible (2 phrases).",
+    "confiance_et_meta": "Comment elle prouve que c'est réel et respecte Facebook Ads (1-2 phrases).",
+    "script": "Le script complet prêt à être lu avec balises [entre crochets]..."
   }},
   "approche_b": {{
-    "titre": "Nom percutant de l'Approche B (ex : L'Angle de la Transformation du Quotidien)",
-    "psychologie": "Pourquoi ce second angle différent est tout aussi puissant (2 phrases).",
-    "confiance_et_meta": "Comment cet angle prouve la réalité et respecte les règles publicitaires (1-2 phrases).",
-    "script": "Script complet 100% oral avec balises [tag] intégrées..."
+    "titre": "Nom court de l'Approche B (ex: L'Angle Problème Vécu / Gain de Vie)",
+    "psychologie": "Pourquoi ce second angle différent est aussi très fort (2 phrases).",
+    "confiance_et_meta": "Comment elle prouve que c'est réel et respecte Facebook Ads (1-2 phrases).",
+    "script": "Le second script complet prêt à être lu avec balises [entre crochets]..."
   }}
 }}
 """
-            with st.spinner("🧠 Analyse stratégique et rédaction des 2 scripts par l'IA..."):
+            with st.spinner("🧠 Le stratège IA analyse la psychologie, la confiance et les règles Facebook..."):
                 try:
-                    reponse_brute = appeler_gemini(prompt_stratege, gemini_key.strip(), force_json=True)
-                    st.session_state.propositions_pub = parser_json_gemini(reponse_brute)
+                    brut = appeler_gemini(prompt_stratege, gemini_key.strip(), force_json=True)
+                    st.session_state.propositions_pub = parser_json_gemini(brut)
                 except Exception as e:
-                    st.error(f"Erreur lors de la génération du brief : {e}")
+                    st.error(f"Erreur d'analyse Gemini : {e}")
 
-    # Affichage des 2 approches
+    # Affichage des 2 propositions si générées
     if st.session_state.propositions_pub:
         props = st.session_state.propositions_pub
-        st.info(f"💡 **Diagnostic Stratégique :** {props.get('diagnostic', '')}")
-        
+        st.info(f"💡 **Diagnostic du Stratège :** {props.get('diagnostic', '')}")
+
         col_p1, col_p2 = st.columns(2)
+
         with col_p1:
-            app_a = props.get("approche_a", {})
+            app_a = props["approche_a"]
             with st.container(border=True):
-                st.markdown(f"### 🅰️ {app_a.get('titre', 'Approche A')}")
-                st.markdown(f"**Psychologie :** {app_a.get('psychologie', '')}")
-                st.markdown(f"**Confiance & Meta :** {app_a.get('confiance_et_meta', '')}")
-                st.text_area("Script A :", value=app_a.get("script", ""), height=180, disabled=True, key="view_a")
-                if st.button("✅ Retenir l'Approche A", use_container_width=True, key="btn_app_a"):
-                    st.session_state.script_pub = app_a.get("script", "")
-                    st.session_state.audio_pub_bytes = None
+                st.markdown(f"### 🅰️ {app_a['titre']}")
+                st.markdown(f"**Psychologie :** {app_a['psychologie']}")
+                st.markdown(f"**Confiance & Meta Ads :** {app_a['confiance_et_meta']}")
+                st.text_area("Aperçu Script A :", value=app_a["script"], height=190, disabled=True, key="apercu_a")
+                if st.button("✅ Choisir l'Approche A pour la voix", use_container_width=True):
+                    st.session_state.script_pub = app_a["script"]
                     st.rerun()
 
         with col_p2:
-            app_b = props.get("approche_b", {})
+            app_b = props["approche_b"]
             with st.container(border=True):
-                st.markdown(f"### 🅱️ {app_b.get('titre', 'Approche B')}")
-                st.markdown(f"**Psychologie :** {app_b.get('psychologie', '')}")
-                st.markdown(f"**Confiance & Meta :** {app_b.get('confiance_et_meta', '')}")
-                st.text_area("Script B :", value=app_b.get("script", ""), height=180, disabled=True, key="view_b")
-                if st.button("✅ Retenir l'Approche B", use_container_width=True, key="btn_app_b"):
-                    st.session_state.script_pub = app_b.get("script", "")
-                    st.session_state.audio_pub_bytes = None
+                st.markdown(f"### 🅱️ {app_b['titre']}")
+                st.markdown(f"**Psychologie :** {app_b['psychologie']}")
+                st.markdown(f"**Confiance & Meta Ads :** {app_b['confiance_et_meta']}")
+                st.text_area("Aperçu Script B :", value=app_b["script"], height=190, disabled=True, key="apercu_b")
+                if st.button("✅ Choisir l'Approche B pour la voix", use_container_width=True):
+                    st.session_state.script_pub = app_b["script"]
                     st.rerun()
 
     st.divider()
-    st.subheader("2. Studio d'Enregistrement Voix Off")
-    
-    script_a_enregistrer = st.text_area(
-        "Script prêt pour la voix off (modifiable librement) :",
-        value=st.session_state.script_pub,
-        height=180,
-        placeholder="Sélectionnez une approche ci-dessus ou écrivez votre texte directement...",
-        key="zone_script_pub"
+    st.subheader("2. Studio d'enregistrement (Script choisi)")
+    script_pub_final = st.text_area(
+        "Relisez ou personnalisez votre script avant de lancer la voix off :",
+        key="script_pub",
+        height=190,
+        placeholder="Cliquez sur '✅ Choisir l'Approche A' ou 'B' ci-dessus pour charger le texte ici..."
     )
-    # Synchronisation de l'état
-    st.session_state.script_pub = script_a_enregistrer
 
-    vitesse_pub = st.slider("Cadence / Vitesse vocale :", 0.80, 1.30, 1.02, 0.02, key="slider_vit_pub")
+    vitesse_pub = st.slider("Vitesse de lecture", 0.8, 1.35, 1.04, 0.02, key="vitesse_pub")
 
-    if st.button("🎙️ Générer l'Audio Haute Qualité (Fish Audio)", type="primary", key="btn_audio_pub"):
-        cle_fish_clean = fish_key.strip()
-        id_voix_clean = recuperer_id_voix()
-
-        if not script_a_enregistrer.strip():
-            st.warning("Veuillez d'abord rédiger ou choisir un script.")
-        elif not cle_fish_clean or not id_voix_clean:
-            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans la barre latérale.")
+    if st.button("🎙️ 3. Enregistrer la voix off (Fish Audio)", type="primary"):
+        clean_fish = fish_key.strip()
+        clean_voice = recuperer_id_voix()
+        if not script_pub_final.strip():
+            st.warning("Choisissez d'abord l'Approche A ou B ci-dessus.")
+        elif not clean_fish or not clean_voice:
+            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans le menu à gauche.")
         else:
-            with st.spinner("🎙️ Enregistrement du spot en studio Fish Audio..."):
+            with st.spinner("🎙️ Enregistrement en studio avec Fish Audio..."):
                 try:
-                    audio_res = generer_audio_fish(
-                        texte=script_a_enregistrer,
-                        ref_id=id_voix_clean,
-                        speed=vitesse_pub,
-                        api_key=cle_fish_clean
+                    audio_bytes = generer_audio_fish(script_pub_final.strip(), clean_voice, vitesse_pub, clean_fish)
+                    st.success("🎉 Publicité audio générée avec succès !")
+                    st.audio(audio_bytes, format="audio/mp3")
+                    st.download_button(
+                        label="⬇️ Télécharger la pub (MP3)",
+                        data=audio_bytes,
+                        file_name="publicite_pro.mp3",
+                        mime="audio/mp3"
                     )
-                    st.session_state.audio_pub_bytes = audio_res
-                    st.success("🎉 Voix off publicitaire générée avec succès !")
                 except Exception as e:
-                    st.error(f"Erreur de synthèse vocale : {e}")
+                    st.error(f"Erreur Fish Audio (réessayez si besoin) : {e}")
 
-    if st.session_state.audio_pub_bytes:
-        st.audio(st.session_state.audio_pub_bytes, format="audio/mp3")
-        st.download_button(
-            label="⬇️ Télécharger le spot publicitaire (MP3)",
-            data=st.session_state.audio_pub_bytes,
-            file_name="spot_publicitaire_pro.mp3",
-            mime="audio/mp3"
-        )
 
 # ==========================================================
-# ONGLET 2 : AMÉLIORATION & LECTURE DE TEXTE EXISTANT
+# ONGLET 2 : LECTURE / AMÉLIORATION DE TEXTE EXISTANT
 # ==========================================================
 with onglet_texte:
-    st.subheader("Transformation et Mise en Voix de Vos Textes")
-    
-    style_lecture = st.radio(
-        "Intention et tonalité :",
+    ambiance = st.radio(
+        "Choisissez l'ambiance souhaitée :",
         [
-            "🔥 Publicité percutante (Dynamique, persuasif, vendeur)",
-            "📘 Narration & Explication (Posé, clair, pédagogique, rassurant)",
-            "🎯 Mode Direct (Lire mot à mot sans modification par Gemini)"
+            "🔥 Publicité dynamique (vendeur, énergique)",
+            "📘 Explication de méthode (calme, clair, pédagogique)",
+            "🎯 Direct (lire mon texte tel quel sans Gemini)"
         ]
     )
 
-    garder_structure = st.checkbox(
-        "Conserver l'intégralité exacte des mots (corrige uniquement la ponctuation et ajoute les balises vocales)",
+    garder_mots = st.checkbox(
+        "Conserver exactement mes mots (décochez pour laisser Gemini corriger les fautes et améliorer le style)",
         value=False
     )
 
-    vitesse_suggeree = 1.06 if "Publicité" in style_lecture else (0.96 if "Narration" in style_lecture else 1.0)
-    vitesse_custom = st.slider("Vitesse de lecture :", 0.75, 1.35, vitesse_suggeree, 0.02, key="slider_vit_txt")
+    vitesse_defaut = 1.08 if "Publicité" in ambiance else (0.95 if "Explication" in ambiance else 1.0)
+    vitesse_txt = st.slider("Vitesse de la voix", 0.7, 1.4, vitesse_defaut, 0.02, key="vitesse_txt")
 
-    texte_brut_input = st.text_area(
-        "Collez votre texte à sonoriser :",
-        height=180,
-        placeholder="Collez ici votre script, annonce ou explication..."
+    texte_brut = st.text_area(
+        "Votre texte :",
+        height=170,
+        placeholder="Collez ici votre texte publicitaire ou explicatif..."
     )
 
-    if st.button("🚀 Mettre en scène & Générer la Voix Off", type="primary", key="btn_generer_texte"):
-        cle_gemini_clean = gemini_key.strip()
-        cle_fish_clean = fish_key.strip()
-        id_voix_clean = recuperer_id_voix()
+    if st.button("🚀 Générer la voix off", type="primary", key="btn_texte"):
+        clean_gemini = gemini_key.strip()
+        clean_fish = fish_key.strip()
+        clean_voice = recuperer_id_voix()
 
-        if not texte_brut_input.strip():
+        if not texte_brut.strip():
             st.warning("Veuillez saisir un texte.")
-        elif not cle_fish_clean or not id_voix_clean:
-            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans la barre latérale.")
+        elif not clean_fish or not clean_voice:
+            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans le menu à gauche.")
         else:
-            texte_final_a_lire = texte_brut_input.strip()
+            script_final = texte_brut.strip()
 
-            if "Mode Direct" not in style_lecture:
-                if not cle_gemini_clean:
-                    st.error("Renseignez votre clé API Gemini pour l'optimisation ou activez le 'Mode Direct'.")
+            if "Direct" not in ambiance:
+                if not clean_gemini:
+                    st.error("Renseignez votre clé API Gemini (ou choisissez le mode Direct).")
                     st.stop()
-
-                consigne_style = (
-                    "un style PUBLICITAIRE percutant, entraînant et captivant avec les balises [excited], [confident], [happy] ou [delighted]."
-                    if "Publicité" in style_lecture else
-                    "un style NARRATIF / PÉDAGOGIQUE clair, posé et rassurant avec les balises [calm], [confident] ou [satisfied]."
+                style_txt = (
+                    "un style PUBLICITAIRE dynamique, enthousiaste, convaincant et rythmé avec les balises [excited], [confident], [happy] ou [delighted]."
+                    if "Publicité" in ambiance else
+                    "un style EXPLICATION DE MÉTHODE posé, rassurant et pédagogique avec les balises [calm], [confident] ou [satisfied]."
                 )
-
-                consigne_fidelite = (
-                    "CONSERVE ABSOLUMENT LES MOTS D'ORIGINE : corrige uniquement les fautes évidentes, calibre la ponctuation orale et insère les balises."
-                    if garder_structure else
-                    "Optimise la fluidité orale, élimine toute lourdeur ou cliché artificiel et rends le texte percutant à l'écoute."
+                mots_txt = (
+                    "NE CHANGE PAS les mots : corrige seulement les fautes évidentes et ajoute ponctuation et balises."
+                    if garder_mots else
+                    "Corrige l'orthographe et rends les phrases très naturelles, fluides et percutantes à l'oral."
                 )
-
-                prompt_mise_en_scene = f"""
-Tu es un Directeur Artistique spécialisé en enregistrement voix off.
-Adapte ce texte pour une lecture orale parfaite dans {consigne_style}
-{consigne_fidelite}
-
-RÈGLES IMPORTANTES :
-- BANNIS les clichés IA ('Dans un monde...', 'Ne cherchez plus').
-- Insère au maximum une balise Fish Audio en anglais par phrase parmi ([curious], [confident], [excited], [calm], [happy], [delighted], [satisfied]).
-- Renvoie UNIQUEMENT le texte final prêt à être lu, sans commentaire ni titre.
-
-TEXTE :
-{texte_brut_input}
-"""
-                with st.spinner("✨ Direction artistique et mise en rythme par Gemini..."):
+                prompt_txt = (
+                    f"Tu es directeur artistique voix off francophone. Prépare ce texte dans {style_txt}\n"
+                    f"{mots_txt}\nRenvoie UNIQUEMENT le script prêt à être lu (balises en anglais entre crochets, max 1 par phrase).\n\n"
+                    f"Texte :\n{texte_brut}"
+                )
+                with st.spinner("✨ Mise en scène du texte avec Gemini..."):
                     try:
-                        texte_final_a_lire = appeler_gemini(prompt_mise_en_scene, cle_gemini_clean)
-                        with st.expander("👁️ Voir le script optimisé pour la voix", expanded=True):
-                            st.write(texte_final_a_lire)
+                        script_final = appeler_gemini(prompt_txt, clean_gemini)
+                        with st.expander("Voir le script mis en scène"):
+                            st.write(script_final)
                     except Exception as e:
-                        st.error(f"Erreur d'optimisation Gemini : {e}")
+                        st.error(f"Erreur Gemini : {e}")
                         st.stop()
 
-            with st.spinner("🎙️ Synthèse vocale Fish Audio en cours..."):
+            with st.spinner("🎙️ Génération de votre voix off avec Fish Audio..."):
                 try:
-                    audio_txt = generer_audio_fish(
-                        texte=texte_final_a_lire,
-                        ref_id=id_voix_clean,
-                        speed=vitesse_custom,
-                        api_key=cle_fish_clean
+                    audio_bytes = generer_audio_fish(script_final, clean_voice, vitesse_txt, clean_fish)
+                    st.success("🎉 Audio généré avec succès !")
+                    st.audio(audio_bytes, format="audio/mp3")
+                    st.download_button(
+                        label="⬇️ Télécharger le MP3",
+                        data=audio_bytes,
+                        file_name="ma_voix_off.mp3",
+                        mime="audio/mp3"
                     )
-                    st.session_state.audio_txt_bytes = audio_txt
-                    st.success("🎉 Voix off générée avec succès !")
                 except Exception as e:
-                    st.error(f"Erreur Fish Audio : {e}")
-
-    if st.session_state.audio_txt_bytes:
-        st.audio(st.session_state.audio_txt_bytes, format="audio/mp3")
-        st.download_button(
-            label="⬇️ Télécharger l'enregistrement (MP3)",
-            data=st.session_state.audio_txt_bytes,
-            file_name="enregistrement_voix_off.mp3",
-            mime="audio/mp3"
-        )
+                    st.error(f"Erreur Fish Audio (réessayez si besoin) : {e}")
