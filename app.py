@@ -40,6 +40,11 @@ ATTAQUES_OUVERTURE = {
         "avec vivacité, rythme rapide et énergie haute ([excited] ou [surprised] ou [curious] + ponctuation forte ! ou ?), "
         "suivie d'un micro-contraste [pause] pour installer la suite."
     ),
+    "✨ Attaque magnétique & éloquente (charisme, chaleur & sensualité)": (
+        "DÉMARRAGE MAGNÉTIQUE ET ÉLOQUENT : commence proche du micro avec une voix chaleureuse, posée et captivante "
+        "([warm] ou [soft]), une articulation ciselée qui intrigue sans crier, suivie d'une micro-respiration [pause] "
+        "qui oblige l'auditeur à tendre l'oreille pour la suite."
+    ),
     "❓ Accroche curieuse qui arrête le scroll (question directe)": (
         "DÉMARRAGE INTRIGANT : commence sur une intonation curieuse et vivante ([curious]) qui interpelle directement "
         "avec une question ou un constat vif, puis enchaîne avec énergie."
@@ -59,6 +64,13 @@ OBJECTIFS_VOCAUX = {
         "rupture calme et très rassurante sur la preuve/confiance, puis rebond énergique et invitant sur l'appel à l'action.",
         1.08,
         0.90,
+    ),
+    "✨ Éloquence, sensualité & magnétisme (Entrepreneuriat / Marketing / Pub premium)": (
+        "Courbe vocale magnétique et persuasive : diction très articulée, timbre chaud et proche du micro, "
+        "rythme commercial maîtrisé qui alterne proximité veloutée ([warm] / [soft]), conviction posée ([confident]), "
+        "emphase élégante sur les mots-clés de valeur ([emphasis]) et invitation irrésistible sur la fin ([delighted]).",
+        0.98,
+        0.88,
     ),
     "⚡ Pub choc / Reels / Promo (Rythme rapide & haut relief)": (
         "Rythme nerveux et captivant : phrases courtes qui claquent, forte variation entre surprise, enthousiasme "
@@ -88,6 +100,37 @@ OBJECTIFS_VOCAUX = {
         "Lecture directe sans modification par Gemini.",
         1.04,
         0.85,
+    ),
+}
+
+NIVEAUX_ELOQUENCE = {
+    "Standard (naturel)": "",
+    "🎯 Éloquent — Articulation ciselée & rythme commercial": (
+        "ÉLOQUENCE & ARTICULATION COMMERCIALE : soigne une diction irréprochable et fluide. "
+        "Aère le texte avec des virgules respiratoires et des [pause] stratégiques juste avant les mots de valeur "
+        "(chiffres, bénéfices, nom de marque, appel à l'action) pour que chaque syllabe claque proprement, "
+        "avec un rythme marketing professionnel qui captive sans jamais précipiter les mots."
+    ),
+    "🏆 Maître Orateur — Cadence entrepreneuriale & pauses d'impact": (
+        "HAUTE ÉLOQUENCE ENTREPRENEURIALE : phrasé d'orateur d'affaires charismatique. "
+        "Alterne phrases courtes percutantes et développements fluides, place [pause] avant chaque bascule "
+        "argumentative ou révélation clé, et utilise [emphasis] et [confident] pour donner du poids, de l'autorité "
+        "et une prononciation parfaitement sculptée."
+    ),
+}
+
+NIVEAUX_SENSUALITE = {
+    "Désactivée (neutre)": "",
+    "🎙️ Subtile — Proximité micro & timbre chaleureux": (
+        "CHALEUR & PROXIMITÉ VOCALE : ajoute une touche de séduction professionnelle et de proximité micro "
+        "(comme une confidence maîtrisée à un client privilégié). Utilise [warm] sur les passages de désirabilité "
+        "et de bénéfices pour rendre la voix enveloppante, agréable et mémorable."
+    ),
+    "✨ Magnétique — Voix veloutée, sensuelle & captivante": (
+        "SENSUALITÉ & MAGNÉTISME PUBLICITAIRE : voix veloutée, chaleureuse, fluide et profondément captivante "
+        "(style voix off luxe / marketing haut de gamme, jamais caricaturale ni molle). "
+        "Alterne [soft] et [warm] sur les phrases sensorielles ou émotionnelles avec de légers points de suspension (...) "
+        "pour faire vibrer le phrasé, puis relance avec [confident] ou [delighted] pour garder l'énergie commerciale."
     ),
 }
 
@@ -122,6 +165,7 @@ def init_session_state():
         "expressivite_voix": exp_def,
         "script_coache": "",
         "voix_bytes": None,
+        "blocs_audio": {},
     }
     for cle, valeur in defaults.items():
         if cle not in st.session_state:
@@ -132,7 +176,7 @@ init_session_state()
 
 
 # ==========================================================
-# UTILITAIRES DE NETTOYAGE & MÉTRIQUES ORALES
+# UTILITAIRES DE NETTOYAGE, MÉTRIQUES & DÉCOUPAGE LIP-SYNC
 # ==========================================================
 def extraire_id_propre(brut):
     if not brut:
@@ -178,6 +222,45 @@ def estimer_metriques_orales(texte, vitesse=1.0):
     vitesse_sure = max(0.7, float(vitesse))
     duree_sec = round(nb_mots / (2.55 * vitesse_sure)) if nb_mots else 0
     return nb_mots, duree_sec
+
+
+def decouper_script_pour_lipsync(texte, vitesse=1.0, duree_cible_sec=12):
+    """Découpe proprement le script par phrases/lignes en blocs courts (~10-14 s) prêts pour la vidéo labiale."""
+    if not texte or not texte.strip():
+        return []
+
+    vitesse_sure = max(0.7, float(vitesse))
+    max_mots_bloc = max(14, int(round(duree_cible_sec * 2.55 * vitesse_sure)))
+
+    morceaux = []
+    for ligne in texte.strip().split("\n"):
+        ligne = ligne.strip()
+        if not ligne:
+            continue
+        phrases = re.split(r"(?<=[.!?…])\s+", ligne)
+        for p in phrases:
+            p = p.strip()
+            if p:
+                morceaux.append(p)
+
+    blocs = []
+    courant = []
+    mots_courants = 0
+
+    for phrase in morceaux:
+        nb_mots_p, _ = estimer_metriques_orales(phrase, vitesse_sure)
+        if courant and (mots_courants + nb_mots_p > max_mots_bloc):
+            blocs.append(" ".join(courant))
+            courant = [phrase]
+            mots_courants = nb_mots_p
+        else:
+            courant.append(phrase)
+            mots_courants += nb_mots_p
+
+    if courant:
+        blocs.append(" ".join(courant))
+
+    return blocs
 
 
 # ==========================================================
@@ -339,9 +422,31 @@ def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3)
     raise RuntimeError(derniere_erreur)
 
 
-def construire_prompt_coach_vocal(texte_brut, attaque_label, objectif_label, direction_perso, garder_mots):
+def construire_prompt_coach_vocal(
+    texte_brut,
+    attaque_label,
+    objectif_label,
+    eloquence_label,
+    sensualite_label,
+    direction_perso,
+    garder_mots,
+):
     consigne_attaque = ATTAQUES_OUVERTURE[attaque_label]
     consigne_objectif = OBJECTIFS_VOCAUX[objectif_label][0]
+    consigne_eloquence = NIVEAUX_ELOQUENCE.get(eloquence_label, "")
+    consigne_sensualite = NIVEAUX_SENSUALITE.get(sensualite_label, "")
+
+    blocs_style = []
+    if consigne_eloquence:
+        blocs_style.append(f"- {consigne_eloquence}")
+    if consigne_sensualite:
+        blocs_style.append(f"- {consigne_sensualite}")
+    bloc_eloquence_sensualite = (
+        "\n3. OPTIONS SUPPLÉMENTAIRES D'ÉLOQUENCE & SENSUALITÉ :\n" + "\n".join(blocs_style) + "\n"
+        if blocs_style
+        else ""
+    )
+
     bloc_perso = (
         f"\nCONSIGNE VOCALE SPÉCIFIQUE DE L'AUTEUR (PRIORITAIRE) :\n{direction_perso.strip()}\n"
         if direction_perso.strip()
@@ -351,37 +456,38 @@ def construire_prompt_coach_vocal(texte_brut, attaque_label, objectif_label, dir
     if garder_mots:
         regle_mots = (
             "CONSERVE EXACTEMENT LES MOTS DE L'AUTEUR : ne remplace aucun mot, corrige uniquement les fautes "
-            "d'orthographe évidentes, dynamise la ponctuation orale (!, ?, ..., virgules, sauts de ligne) et place les balises vocales."
+            "d'orthographe évidentes, dynamise la ponctuation orale (!, ?, ..., virgules respiratoires, sauts de ligne) "
+            "et place les balises vocales."
         )
     else:
         regle_mots = (
             "Garde le message exact, corrige les fautes et coupe les phrases trop longues pour créer du punch oral "
-            "(phrases respirables et vivantes, zéro cliché IA), puis place la ponctuation orale et les balises vocales."
+            "et une articulation fluide (phrases respirables et vivantes, zéro cliché IA), puis place la ponctuation orale et les balises vocales."
         )
 
     return f"""
 Tu es un Directeur Artistique Voix Off Publicitaire francophone expert de Fish Audio S3 Pro.
-Mission critique : ÉLIMINER totalement la lecture plate/monotone. La voix doit garder son timbre naturel mais VARIER FRANCHEMENT d'intonation, d'énergie et de rythme d'un bout à l'autre du spot.
+Mission critique : ÉLIMINER totalement la lecture plate/monotone. La voix doit garder son timbre naturel, articuler chaque mot avec élégance et VARIER FRANCHEMENT d'intonation, de chaleur et de rythme d'un bout à l'autre du spot.
 
 1. ATTAQUE D'OUVERTURE (LES 3 PREMIÈRES SECONDES) :
 {consigne_attaque}
 
 2. COURBE VOCALE GLOBALE ({objectif_label}) :
 {consigne_objectif}
-{bloc_perso}
-3. RÈGLE SUR LES MOTS :
+{bloc_eloquence_sensualite}{bloc_perso}
+4. RÈGLE SUR LES MOTS :
 {regle_mots}
 
 RÈGLES TECHNIQUES OBLIGATOIRES POUR FISH AUDIO S3 PRO :
 - INTERDIT de répéter la même balise sur deux phrases consécutives : crée de VRAIS CONTRASTES entre chaque temps fort.
-  Exemple de courbe vivante :
-  • Phrase 1 (accroche vive qui interpelle) : [excited] ou [surprised] ou [curious] + ! ou ?
-  • Phrase 2 (bénéfice / relance) : [confident] ou [happy] ou [emphasis]
-  • Phrase 3 (preuve / confiance) : rupture vers [calm] ou [warm] (le contraste réveille l'oreille)
-  • Phrase finale (appel à l'action) : rebond clair avec [delighted] ou [excited] + !
+  Exemple de courbe vivante & captivante :
+- Phrase 1 (accroche) : [excited], [curious] ou [warm] + ! ou ? ou ...
+- Phrase 2 (bénéfice / relance) : [confident], [happy] ou [emphasis]
+- Phrase 3 (proximité / séduction / confiance) : rupture vers [warm], [soft] ou [calm] (le contraste capte l'oreille)
+- Phrase finale (appel à l'action) : rebond clair et invitant avec [delighted], [confident] ou [excited] + !
 - Balises autorisées en anglais entre crochets : [excited], [curious], [surprised], [confident], [happy], [delighted], [warm], [empathetic], [calm], [serious], [satisfied], [emphasis], [soft], [pause].
-- Place toujours la balise d'émotion AU DÉBUT de la phrase (jamais au milieu d'un groupe nominal), max 1 balise d'émotion par phrase.
-- Utilise des retours à la ligne entre les blocs d'énergie différents et de la ponctuation expressive (!, ?, ...) pour forcer des montées et descentes de voix réelles.
+- Place toujours la balise d'émotion AU DÉBUT de la phrase (jamais au milieu d'un groupe nominal), max 1 balise d'émotion par phrase. Tu peux placer [pause] juste avant un mot-clé fort pour accentuer l'éloquence.
+- Utilise des retours à la ligne entre les blocs d'énergie différents et de la ponctuation expressive (!, ?, ..., virgules) pour forcer des respirations, une articulation nette et de vraies montées/descentes de voix.
 - Renvoie UNIQUEMENT le script prêt à être lu (aucun commentaire, aucun titre, aucun Markdown, aucun émoji).
 
 Texte à mettre en scène :
@@ -536,9 +642,9 @@ with st.sidebar:
 # INTERFACE PRINCIPALE : STUDIO VOIX OFF PUBLICITAIRE
 # ==========================================================
 st.title("🎙️ Studio Voix Off Publicitaire IA")
-st.write("Gardez votre timbre vocal, attaquez avec vivacité dès la première seconde et variez l'intonation.")
+st.write("Gardez votre timbre vocal, sculptez l'éloquence et la chaleur, et préparez vos audios pour la vidéo labiale.")
 
-st.subheader("1. Direction d'intonation & Attaque vocale")
+st.subheader("1. Direction d'intonation, Éloquence & Sensualité")
 
 col_dir1, col_dir2 = st.columns(2)
 with col_dir1:
@@ -559,13 +665,28 @@ if objectif_vocal != st.session_state.dernier_objectif:
     st.session_state.vitesse_voix = vit_def
     st.session_state.expressivite_voix = exp_def
 
+col_style1, col_style2 = st.columns(2)
+with col_style1:
+    niveau_eloquence = st.selectbox(
+        "✨ Éloquence & articulation :",
+        list(NIVEAUX_ELOQUENCE.keys()),
+        index=1,
+        help="Améliore la clarté de prononciation, les respirations et le rythme commercial/entrepreneurial.",
+    )
+with col_style2:
+    niveau_sensualite = st.selectbox(
+        "🎙️ Sensualité & chaleur vocale :",
+        list(NIVEAUX_SENSUALITE.keys()),
+        index=1,
+        help="Ajoute de la proximité micro et une chaleur captivante sans ramollir le rythme publicitaire.",
+    )
+
 direction_perso = st.text_area(
     "Consignes précises d'intonation (comment faire varier la voix sur ce script) :",
     height=80,
     placeholder=(
-        "Ex : Attaquer très vif et rythmé sur la première phrase pour interpeller direct, "
-        "sourire et accélérer légèrement sur les bénéfices, ralentir avec un ton très rassurant sur la livraison, "
-        "et terminer énergique sur WhatsApp."
+        "Ex : Attaquer avec charisme et chaleur, bien articuler les chiffres clés avec une micro-pause avant, "
+        "et terminer avec une invitation confiante sur WhatsApp."
     ),
 )
 
@@ -621,10 +742,12 @@ if st.button("🚀 Coacher l'intonation & Générer la voix off", type="primary"
                     texte_script.strip(),
                     attaque_ouverture,
                     objectif_vocal,
+                    niveau_eloquence,
+                    niveau_sensualite,
                     direction_perso,
                     garder_mots,
                 )
-                with st.spinner("🎭 Coaching de l'attaque et des variations d'intonation avec Gemini..."):
+                with st.spinner("🎭 Coaching de l'éloquence, de la chaleur et des variations avec Gemini..."):
                     try:
                         script_a_lire = nettoyer_script_audio(appeler_gemini(prompt_coach, clean_gemini))
                         st.session_state.script_coache = script_a_lire
@@ -646,6 +769,7 @@ if st.button("🚀 Coacher l'intonation & Générer la voix off", type="primary"
                     )
                     st.session_state.voix_bytes = voix_bytes
                     st.session_state.script_coache = script_envoye
+                    st.session_state.blocs_audio = {}
                 except Exception as e:
                     st.error(f"Erreur Fish Audio : {e}")
 
@@ -655,7 +779,7 @@ if st.session_state.voix_bytes:
     st.success("🎉 Voix off prête !")
     st.audio(st.session_state.voix_bytes, format="audio/mp3")
     st.download_button(
-        label="⬇️ Télécharger la voix off (MP3)",
+        label="⬇️ Télécharger la voix off complète (MP3)",
         data=st.session_state.voix_bytes,
         file_name="voix_off_pub.mp3",
         mime="audio/mp3",
@@ -666,8 +790,8 @@ if st.session_state.script_coache:
     st.divider()
     st.subheader("3. Ajustement fin de l'intonation (optionnel)")
     st.caption(
-        "Vous pouvez modifier directement les balises ([excited], [curious], [confident], [warm], [calm], [delighted], [pause]) "
-        "ou ajouter un '!' puis ré-enregistrer sans repasser par Gemini :"
+        "Vous pouvez modifier directement les balises ([excited], [curious], [confident], [warm], [soft], [calm], [emphasis], [delighted], [pause]) "
+        "ou la ponctuation puis ré-enregistrer sans repasser par Gemini :"
     )
     script_modifie = st.text_area(
         "Script coaché prêt pour Fish Audio :",
@@ -693,6 +817,52 @@ if st.session_state.script_coache:
                     )
                     st.session_state.voix_bytes = voix_bytes
                     st.session_state.script_coache = script_envoye
+                    st.session_state.blocs_audio = {}
                     st.rerun()
                 except Exception as e:
                     st.error(f"Erreur Fish Audio : {e}")
+
+    # --- PRÉPARATION EXPRESS POUR VIDÉO LABIALE (BLOCS 10-14 s) ---
+    with st.expander("🎬 Préparer en blocs courts pour Vidéo Labiale (EchoMimicV2 / Dreamina)"):
+        st.caption(
+            "Les moteurs gratuits de vidéo labiale réaliste (Hugging Face ZeroGPU, EchoMimicV2, Dreamina) "
+            "donnent un bien meilleur rendu sans timeout sur des blocs de 10 à 14 secondes."
+        )
+        blocs = decouper_script_pour_lipsync(script_modifie, vitesse_voix, duree_cible_sec=12)
+        st.write(f"**{len(blocs)} bloc(s) détecté(s)** pour ce script :")
+
+        for idx, bloc in enumerate(blocs, start=1):
+            nb_m, dur_b = estimer_metriques_orales(bloc, vitesse_voix)
+            st.markdown(f"**Bloc {idx}** (~{dur_b} s • {nb_m} mots)")
+            st.code(bloc, language=None)
+            col_bl1, col_bl2 = st.columns(2)
+            with col_bl1:
+                if st.button(f"🎙️ Générer MP3 Bloc {idx}", key=f"btn_bloc_{idx}", use_container_width=True):
+                    clean_fish = fish_key.strip()
+                    if not clean_fish or not id_actif_final:
+                        st.error("Renseignez votre clé Fish Audio et sélectionnez une voix.")
+                    else:
+                        with st.spinner(f"Enregistrement Bloc {idx}..."):
+                            try:
+                                audio_b, _ = generer_audio_fish(
+                                    bloc,
+                                    id_actif_final,
+                                    vitesse_voix,
+                                    expressivite_voix,
+                                    clean_fish,
+                                )
+                                st.session_state.blocs_audio[idx] = audio_b
+                            except Exception as e:
+                                st.error(f"Erreur Bloc {idx} : {e}")
+            with col_bl2:
+                if idx in st.session_state.blocs_audio:
+                    st.download_button(
+                        label=f"⬇️ Télécharger Bloc {idx}.mp3",
+                        data=st.session_state.blocs_audio[idx],
+                        file_name=f"bloc_{idx:02d}_lipsync.mp3",
+                        mime="audio/mp3",
+                        key=f"dl_bloc_{idx}",
+                        use_container_width=True,
+                    )
+            if idx in st.session_state.blocs_audio:
+                st.audio(st.session_state.blocs_audio[idx], format="audio/mp3")
