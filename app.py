@@ -1,4 +1,8 @@
+import os
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 import streamlit as st
 import requests
@@ -32,7 +36,11 @@ FISH_HOST = ".".join(["api", "fish", "audio"])
 
 FISH_TTS_URL = PROTO + FISH_HOST + "/v1/tts"
 FISH_MODEL_URL = PROTO + FISH_HOST + "/model"
-FISH_FREE_MODEL = "s3-pro-free"
+
+MODELES_FISH = {
+    "s3-pro-free (Gratuit)": "s3-pro-free",
+    "s3-pro (Payant)": "s3-pro",
+}
 
 
 # ==========================================================
@@ -73,36 +81,36 @@ OBJECTIFS_VOCAUX = {
         "Courbe vocale magnétique et persuasive : diction très articulée, timbre chaud et proche du micro, "
         "rythme commercial maîtrisé qui alterne proximité veloutée ([warm] / [soft]), conviction posée ([confident]), "
         "emphase élégante sur les mots-clés de valeur ([emphasis]) et invitation irrésistible sur la fin ([delighted]).",
-        0.98,
+        1.04,
         0.88,
     ),
     "⚡ Pub choc / Reels / Promo (Rythme rapide & haut relief)": (
         "Rythme nerveux et captivant : phrases courtes qui claquent, forte variation entre surprise, enthousiasme "
         "et conviction, zéro longueur, appel à l'action percutant.",
-        1.12,
+        1.14,
         0.93,
     ),
     "🏢 Institutionnel, crédible & engagé (Entreprise / B2B)": (
         "Voix posée mais jamais plate : alternance entre autorité calme, fierté maîtrisée sur le savoir-faire "
         "et chaleur humaine sur l'invitation au contact.",
-        1.00,
+        1.02,
         0.82,
     ),
     "🤝 Storytelling complice & humain (Proximité / Témoignage)": (
         "Interprétation naturelle comme une vraie discussion : empathie sincère au départ, sourire franc sur la solution, "
         "nuances humaines et micro-pauses naturelles.",
-        1.04,
+        1.06,
         0.88,
     ),
     "📘 Pédagogique & vivant (Explication / Méthode)": (
         "Clair, structuré et dynamique : garde l'attention grâce à des accents d'emphase sur les mots-clés "
         "et des transitions fluides.",
-        0.97,
+        1.02,
         0.80,
     ),
     "🎯 Direct (Lire mon texte tel quel sans coaching Gemini)": (
         "Lecture directe sans modification par Gemini.",
-        1.04,
+        1.06,
         0.85,
     ),
 }
@@ -168,39 +176,39 @@ STYLES_STORYTELLING = {
         "descend en tension réaliste et humaine sur la galère/le problème ([concerned], [serious], [sigh] ou [empathetic]), "
         "marque une vraie bascule au moment du déclic ([pause] + [curious] ou [surprised]), puis accélère avec un dynamisme "
         "croissant sur la transformation et les résultats ([excited], [confident]) jusqu'à une chute chaleureuse et mémorable ([warm], [delighted]).",
-        1.04,
+        1.08,
         0.92,
     ),
     "🔥 Récit à Suspense & Retournement (Tension → Pause → Révélation)": (
         "Arc à suspense très contrasté : alterne moments retenus proches du micro ([soft], [whispering], [serious]), "
         "montées de tension vive ([anxious], [concerned]), silence dramatique juste avant le tournant ([pause]), "
         "puis libération nette et percutante sur la révélation ([surprised], [excited], [satisfied]).",
-        1.02,
+        1.06,
         0.94,
     ),
     "❤️ Histoire Humaine & Émotionnelle (Empathie → Vulnérabilité → Espoir)": (
         "Interprétation sincère, incarnée et profondément humaine (jamais monotone ni mélodramatique) : "
         "commence avec authenticité et proximité ([empathetic], [soft], [sad] ou [concerned] sur les difficultés), "
         "laisse respirer les moments forts avec [pause], puis illumine progressivement la voix vers le soulagement et la fierté ([warm], [happy], [delighted]).",
-        0.98,
+        1.04,
         0.90,
     ),
     "⚡ Anecdote / Chronique Rythmée (Complice, Vivant & Percutant)": (
         "Narration orale ultra-vivante comme un excellent conteur qui raconte une vraie histoire : "
         "ton complice et expressif ([curious], [amused], [excited]), rebondissements rythmés, changements de ton nets "
         "entre les scènes et chute finale qui claque ([confident] ou [delighted]).",
-        1.06,
+        1.10,
         0.92,
     ),
     "🎭 Documentaire / Récit d'Autorité (Posé, Profond & Cinématique)": (
         "Voix de narrateur documentaire moderne : posée mais constamment habitée, alternant gravité maîtrisée ([calm], [serious]), "
         "emphase sculptée sur les faits marquants ([emphasis], [confident]) et montées d'intensité contrôlées sur les moments décisifs.",
-        0.96,
+        1.02,
         0.86,
     ),
     "🎯 Direct (Lire mon texte tel quel sans coaching Gemini)": (
         "Lecture directe sans modification par Gemini.",
-        1.02,
+        1.06,
         0.88,
     ),
 }
@@ -275,16 +283,20 @@ def init_session_state():
         "voix_active_nom": "",
         # État Volet 1 : Publicitaire
         "pub_dernier_objectif": premier_obj_pub,
-        "pub_vitesse_voix": pub_vit_def,
         "pub_expressivite_voix": pub_exp_def,
         "pub_script_coache": "",
         "pub_voix_bytes": None,
+        "pub_vitesse_post": pub_vit_def,
+        "pub_voix_acceleree_bytes": None,
+        "pub_vitesse_appliquee": 1.0,
         # État Volet 2 : Storytelling
         "story_dernier_style": premier_style_story,
-        "story_vitesse_voix": story_vit_def,
         "story_expressivite_voix": story_exp_def,
         "story_script_coache": "",
         "story_voix_bytes": None,
+        "story_vitesse_post": story_vit_def,
+        "story_voix_acceleree_bytes": None,
+        "story_vitesse_appliquee": 1.0,
     }
     for cle, valeur in defaults.items():
         if cle not in st.session_state:
@@ -295,7 +307,7 @@ init_session_state()
 
 
 # ==========================================================
-# UTILITAIRES DE NETTOYAGE & MÉTRIQUES
+# UTILITAIRES DE NETTOYAGE, MÉTRIQUES & VITESSE AUDIO (FFMPEG)
 # ==========================================================
 def extraire_id_propre(brut):
     if not brut:
@@ -341,6 +353,120 @@ def estimer_metriques_orales(texte, vitesse=1.0):
     vitesse_sure = max(0.7, float(vitesse))
     duree_sec = round(nb_mots / (2.55 * vitesse_sure)) if nb_mots else 0
     return nb_mots, duree_sec
+
+
+def ffmpeg_disponible():
+    return shutil.which("ffmpeg") is not None
+
+
+def ajuster_vitesse_audio_ffmpeg(audio_bytes, facteur_vitesse):
+    """Accélère ou ralentit un MP3 localement via FFmpeg (filtre atempo) sans modifier le pitch/timbre."""
+    facteur = round(float(facteur_vitesse), 2)
+    if abs(facteur - 1.0) < 0.005:
+        return audio_bytes
+
+    if not ffmpeg_disponible():
+        raise RuntimeError(
+            "FFmpeg n'est pas installé sur ce serveur. Ajoutez un fichier `packages.txt` contenant uniquement `ffmpeg` "
+            "à la racine de votre dépôt GitHub puis redémarrez l'application Streamlit."
+        )
+
+    # Construit une chaîne de filtres atempo valide (chaque maillon entre 0.5 et 2.0)
+    filtres = []
+    reste = facteur
+    while reste > 2.0:
+        filtres.append("atempo=2.0")
+        reste /= 2.0
+    while reste < 0.5:
+        filtres.append("atempo=0.5")
+        reste /= 0.5
+    filtres.append(f"atempo={reste:.4f}")
+    chaine_atempo = ",".join(filtres)
+
+    with tempfile.TemporaryDirectory(prefix="voix_speed_") as tmpdir:
+        in_path = os.path.join(tmpdir, "entree.mp3")
+        out_path = os.path.join(tmpdir, "sortie.mp3")
+        with open(in_path, "wb") as f_in:
+            f_in.write(audio_bytes)
+
+        cmd = [
+            "ffmpeg",
+            "-y",
+            "-i",
+            in_path,
+            "-filter:a",
+            chaine_atempo,
+            "-codec:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
+            out_path,
+        ]
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        if res.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError(f"Échec FFmpeg : {(res.stderr or '')[-300:]}")
+
+        with open(out_path, "rb") as f_out:
+            return f_out.read()
+
+
+def afficher_bloc_vitesse_post_traitement(
+    prefix,
+    audio_original_bytes,
+    nom_fichier_base,
+):
+    """Affiche le studio de réglage de vitesse après génération (aperçu + téléchargement MP3)."""
+    st.markdown("#### ⚡ Ajuster la vitesse (sans déformer le timbre)")
+    if not ffmpeg_disponible():
+        st.info(
+            "Pour activer le réglage de vitesse ici sur Streamlit Cloud, ajoute un fichier `packages.txt` "
+            "contenant simplement le mot `ffmpeg` à la racine de ton dépôt GitHub, puis redémarre l'app."
+        )
+        return
+
+    cle_slider = f"{prefix}_vitesse_post"
+    cle_bytes = f"{prefix}_voix_acceleree_bytes"
+    cle_vitesse_app = f"{prefix}_vitesse_appliquee"
+
+    col_v1, col_v2 = st.columns([2, 1])
+    with col_v1:
+        vitesse_cible = st.slider(
+            "Vitesse souhaitée (0.80x = plus posé • 1.00x = normal • 1.20x+ = plus dynamique) :",
+            min_value=0.80,
+            max_value=1.50,
+            step=0.02,
+            key=cle_slider,
+        )
+    with col_v2:
+        st.write("")
+        st.write("")
+        lancer_vitesse = st.button(
+            f"⚡ Appliquer x{vitesse_cible:.2f}",
+            use_container_width=True,
+            key=f"btn_speed_{prefix}",
+        )
+
+    if lancer_vitesse:
+        with st.spinner(f"Traitement audio à x{vitesse_cible:.2f} (timbre préservé)..."):
+            try:
+                audio_mod = ajuster_vitesse_audio_ffmpeg(audio_original_bytes, vitesse_cible)
+                st.session_state[cle_bytes] = audio_mod
+                st.session_state[cle_vitesse_app] = vitesse_cible
+            except Exception as exc:
+                st.error(f"Erreur réglage vitesse : {exc}")
+
+    if st.session_state[cle_bytes]:
+        vit_app = st.session_state[cle_vitesse_app]
+        st.caption(f"🎧 Aperçu avec vitesse appliquée (**x{vit_app:.2f}**) :")
+        st.audio(st.session_state[cle_bytes], format="audio/mp3")
+        tag_vit = f"{vit_app:.2f}".replace(".", "_")
+        st.download_button(
+            label=f"⬇️ Télécharger la voix off à x{vit_app:.2f} (MP3)",
+            data=st.session_state[cle_bytes],
+            file_name=f"{nom_fichier_base}_x{tag_vit}.mp3",
+            mime="audio/mp3",
+            key=f"dl_speed_{prefix}",
+        )
 
 
 # ==========================================================
@@ -445,7 +571,7 @@ def appeler_gemini(prompt, api_key):
     raise RuntimeError(derniere_erreur)
 
 
-def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3):
+def generer_audio_fish(texte, ref_id, temperature, api_key, fish_model="s3-pro-free", max_essais=3):
     texte_propre = nettoyer_script_audio(texte)
     if not texte_propre:
         raise RuntimeError("Le script audio est vide après nettoyage.")
@@ -453,8 +579,10 @@ def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3)
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
-        "model": FISH_FREE_MODEL,
+        "model": fish_model,
     }
+    # On génère toujours proprement à 1.0x côté API (compatible s3-pro-free sans erreur 400),
+    # puis on ajuste librement la vitesse en post-traitement juste en dessous du lecteur.
     payload = {
         "text": texte_propre,
         "reference_id": ref_id,
@@ -463,9 +591,6 @@ def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3)
         "top_p": 0.88,
         "repetition_penalty": 1.15,
     }
-    vitesse = round(float(speed), 2)
-    if vitesse != 1.0:
-        payload["prosody"] = {"speed": vitesse, "volume": 0}
 
     derniere_erreur = "Erreur inconnue Fish Audio."
     delais = [1.5, 3.0]
@@ -651,12 +776,19 @@ Histoire à mettre en voix :
 
 
 # ==========================================================
-# BARRE LATÉRALE : CLÉS + FAVORIS + RECHERCHE DE VOIX
+# BARRE LATÉRALE : CLÉS + MODÈLE + FAVORIS + RECHERCHE DE VOIX
 # ==========================================================
 with st.sidebar:
     st.header("⚙️ Configuration")
     gemini_key = st.text_input("Clé API Google Gemini", type="password")
     fish_key = st.text_input("Clé API Fish Audio", type="password")
+
+    modele_fish_label = st.selectbox(
+        "Modèle Fish Audio :",
+        list(MODELES_FISH.keys()),
+        index=0,
+    )
+    fish_model_actif = MODELES_FISH[modele_fish_label]
 
     st.divider()
     st.subheader("⭐ Mes Voix Favorites")
@@ -797,7 +929,7 @@ with st.sidebar:
 # INTERFACE PRINCIPALE : 2 ONGLETS (PUBLICITAIRE & STORYTELLING)
 # ==========================================================
 st.title("🎙️ Studio Voix Off IA")
-st.write("Générez vos voix off sur mesure avec votre timbre vocal : mode **Publicitaire dynamique** ou mode **Storytelling narratif**.")
+st.write("Générez vos voix off à vitesse normale, puis ajustez librement la vitesse sans déformer votre timbre.")
 
 onglet_pub, onglet_story = st.tabs(["📢 Voix Off Publicitaire", "📖 Voix Off Storytelling"])
 
@@ -826,7 +958,7 @@ with onglet_pub:
     if objectif_vocal != st.session_state.pub_dernier_objectif:
         st.session_state.pub_dernier_objectif = objectif_vocal
         _, vit_def, exp_def = OBJECTIFS_VOCAUX[objectif_vocal]
-        st.session_state.pub_vitesse_voix = vit_def
+        st.session_state.pub_vitesse_post = vit_def
         st.session_state.pub_expressivite_voix = exp_def
 
     col_style1, col_style2 = st.columns(2)
@@ -866,24 +998,14 @@ with onglet_pub:
         placeholder="Collez ici votre texte publicitaire...",
     )
 
-    col_reg1, col_reg2 = st.columns(2)
-    with col_reg1:
-        vitesse_pub = st.slider(
-            "Vitesse / Vivacité globale",
-            0.80,
-            1.35,
-            step=0.02,
-            key="pub_vitesse_voix",
-        )
-    with col_reg2:
-        expressivite_pub = st.slider(
-            "Variation d'intonation (relief vocal)",
-            0.60,
-            0.98,
-            step=0.02,
-            key="pub_expressivite_voix",
-            help="Entre 0.86 et 0.94 : voix très vivante et expressive sans dénaturer votre timbre.",
-        )
+    expressivite_pub = st.slider(
+        "Variation d'intonation (relief vocal)",
+        0.60,
+        0.98,
+        step=0.02,
+        key="pub_expressivite_voix",
+        help="Entre 0.86 et 0.94 : voix très vivante et expressive sans dénaturer votre timbre.",
+    )
 
     garder_mots_pub = st.checkbox(
         "Conserver exactement mes mots (ajouter uniquement les variations d'intonation, ponctuation et pauses)",
@@ -892,8 +1014,8 @@ with onglet_pub:
     )
 
     if texte_script_pub.strip():
-        nb_mots_pub, duree_est_pub = estimer_metriques_orales(texte_script_pub, vitesse_pub)
-        st.caption(f"📊 {nb_mots_pub} mots • Durée estimée à x{vitesse_pub:.2f} : ~{duree_est_pub} s")
+        nb_mots_pub, duree_est_pub = estimer_metriques_orales(texte_script_pub, 1.0)
+        st.caption(f"📊 {nb_mots_pub} mots • Durée estimée à vitesse normale (x1.00) : ~{duree_est_pub} s")
 
     if st.button(
         "🚀 Coacher l'intonation & Générer la voix off publicitaire",
@@ -940,16 +1062,17 @@ with onglet_pub:
                 st.session_state["zone_script_pub_coache"] = script_propre
 
             if not erreur_blocage:
-                with st.spinner("🎙️ Enregistrement en studio avec Fish Audio S3 Pro..."):
+                with st.spinner(f"🎙️ Enregistrement en studio avec Fish Audio ({fish_model_actif})..."):
                     try:
                         voix_bytes, script_envoye = generer_audio_fish(
                             script_a_lire,
                             id_actif_final,
-                            vitesse_pub,
                             expressivite_pub,
                             clean_fish,
+                            fish_model=fish_model_actif,
                         )
                         st.session_state.pub_voix_bytes = voix_bytes
+                        st.session_state.pub_voix_acceleree_bytes = None
                         st.session_state.pub_script_coache = script_envoye
                         st.session_state["zone_script_pub_coache"] = script_envoye
                     except Exception as e:
@@ -957,14 +1080,20 @@ with onglet_pub:
 
     if st.session_state.pub_voix_bytes:
         st.divider()
-        st.success("🎉 Voix off publicitaire prête !")
+        st.success("🎉 Voix off publicitaire prête (vitesse normale x1.00) !")
         st.audio(st.session_state.pub_voix_bytes, format="audio/mp3")
         st.download_button(
-            label="⬇️ Télécharger la voix off publicitaire (MP3)",
+            label="⬇️ Télécharger la voix off originale x1.00 (MP3)",
             data=st.session_state.pub_voix_bytes,
             file_name="voix_off_pub.mp3",
             mime="audio/mp3",
             key="dl_voix_off_pub",
+        )
+        st.divider()
+        afficher_bloc_vitesse_post_traitement(
+            prefix="pub",
+            audio_original_bytes=st.session_state.pub_voix_bytes,
+            nom_fichier_base="voix_off_pub",
         )
 
     if st.session_state.pub_script_coache:
@@ -996,11 +1125,12 @@ with onglet_pub:
                         voix_bytes, script_envoye = generer_audio_fish(
                             script_pub_modifie,
                             id_actif_final,
-                            vitesse_pub,
                             expressivite_pub,
                             clean_fish,
+                            fish_model=fish_model_actif,
                         )
                         st.session_state.pub_voix_bytes = voix_bytes
+                        st.session_state.pub_voix_acceleree_bytes = None
                         st.session_state.pub_script_coache = script_envoye
                         st.session_state["zone_script_pub_coache"] = script_envoye
                         st.rerun()
@@ -1032,7 +1162,7 @@ with onglet_story:
     if style_story != st.session_state.story_dernier_style:
         st.session_state.story_dernier_style = style_story
         _, vit_def, exp_def = STYLES_STORYTELLING[style_story]
-        st.session_state.story_vitesse_voix = vit_def
+        st.session_state.story_vitesse_post = vit_def
         st.session_state.story_expressivite_voix = exp_def
 
     col_st3, col_st4 = st.columns(2)
@@ -1070,24 +1200,14 @@ with onglet_story:
         placeholder="Collez ici votre histoire ou votre script motion design narratif...",
     )
 
-    col_sreg1, col_sreg2 = st.columns(2)
-    with col_sreg1:
-        vitesse_story = st.slider(
-            "Cadence / Vitesse narrative",
-            0.80,
-            1.30,
-            step=0.02,
-            key="story_vitesse_voix",
-        )
-    with col_sreg2:
-        expressivite_story = st.slider(
-            "Amplitude des variations d'intonation",
-            0.60,
-            0.98,
-            step=0.02,
-            key="story_expressivite_voix",
-            help="Entre 0.88 et 0.95 : de vraies nuances émotionnelles entre tension, confidences et pics d'énergie.",
-        )
+    expressivite_story = st.slider(
+        "Amplitude des variations d'intonation",
+        0.60,
+        0.98,
+        step=0.02,
+        key="story_expressivite_voix",
+        help="Entre 0.88 et 0.95 : de vraies nuances émotionnelles entre tension, confidences et pics d'énergie.",
+    )
 
     garder_mots_story = st.checkbox(
         "Conserver exactement mes mots (ajouter uniquement les nuances storytelling, ponctuation et pauses)",
@@ -1096,8 +1216,8 @@ with onglet_story:
     )
 
     if texte_script_story.strip():
-        nb_mots_story, duree_est_story = estimer_metriques_orales(texte_script_story, vitesse_story)
-        st.caption(f"📊 {nb_mots_story} mots • Durée estimée à x{vitesse_story:.2f} : ~{duree_est_story} s")
+        nb_mots_story, duree_est_story = estimer_metriques_orales(texte_script_story, 1.0)
+        st.caption(f"📊 {nb_mots_story} mots • Durée estimée à vitesse normale (x1.00) : ~{duree_est_story} s")
 
     if st.button(
         "🎬 Coacher le storytelling & Générer la voix off narrative",
@@ -1144,16 +1264,17 @@ with onglet_story:
                 st.session_state["zone_script_story_coache"] = script_propre
 
             if not erreur_blocage:
-                with st.spinner("🎙️ Enregistrement storytelling avec Fish Audio S3 Pro..."):
+                with st.spinner(f"🎙️ Enregistrement storytelling avec Fish Audio ({fish_model_actif})..."):
                     try:
                         voix_bytes, script_envoye = generer_audio_fish(
                             script_a_lire,
                             id_actif_final,
-                            vitesse_story,
                             expressivite_story,
                             clean_fish,
+                            fish_model=fish_model_actif,
                         )
                         st.session_state.story_voix_bytes = voix_bytes
+                        st.session_state.story_voix_acceleree_bytes = None
                         st.session_state.story_script_coache = script_envoye
                         st.session_state["zone_script_story_coache"] = script_envoye
                     except Exception as e:
@@ -1161,14 +1282,20 @@ with onglet_story:
 
     if st.session_state.story_voix_bytes:
         st.divider()
-        st.success("🎉 Voix off storytelling prête !")
+        st.success("🎉 Voix off storytelling prête (vitesse normale x1.00) !")
         st.audio(st.session_state.story_voix_bytes, format="audio/mp3")
         st.download_button(
-            label="⬇️ Télécharger la voix off storytelling (MP3)",
+            label="⬇️ Télécharger la voix off originale x1.00 (MP3)",
             data=st.session_state.story_voix_bytes,
             file_name="voix_off_storytelling.mp3",
             mime="audio/mp3",
             key="dl_voix_off_story",
+        )
+        st.divider()
+        afficher_bloc_vitesse_post_traitement(
+            prefix="story",
+            audio_original_bytes=st.session_state.story_voix_bytes,
+            nom_fichier_base="voix_off_storytelling",
         )
 
     if st.session_state.story_script_coache:
@@ -1201,11 +1328,12 @@ with onglet_story:
                         voix_bytes, script_envoye = generer_audio_fish(
                             script_story_modifie,
                             id_actif_final,
-                            vitesse_story,
                             expressivite_story,
                             clean_fish,
+                            fish_model=fish_model_actif,
                         )
                         st.session_state.story_voix_bytes = voix_bytes
+                        st.session_state.story_voix_acceleree_bytes = None
                         st.session_state.story_script_coache = script_envoye
                         st.session_state["zone_script_story_coache"] = script_envoye
                         st.rerun()
