@@ -7,7 +7,7 @@ import requests
 # CONFIGURATION DE LA PAGE & CONSTANTES
 # ==========================================================
 st.set_page_config(
-    page_title="Studio Voix Off Publicitaire IA",
+    page_title="Studio Voix Off IA — Pub & Storytelling",
     page_icon="🎙️",
     layout="centered",
 )
@@ -34,6 +34,10 @@ FISH_TTS_URL = PROTO + FISH_HOST + "/v1/tts"
 FISH_MODEL_URL = PROTO + FISH_HOST + "/model"
 FISH_FREE_MODEL = "s3-pro-free"
 
+
+# ==========================================================
+# PRESETS — VOLET 1 : VOIX OFF PUBLICITAIRE
+# ==========================================================
 ATTAQUES_OUVERTURE = {
     "⚡ Attaque vive & interpellante (accroche immédiate dès la 1re seconde)": (
         "DÉMARRAGE TRÈS VIF ET INTERPELLANT : la toute première phrase doit réveiller l'auditeur immédiatement "
@@ -134,6 +138,110 @@ NIVEAUX_SENSUALITE = {
     ),
 }
 
+
+# ==========================================================
+# PRESETS — VOLET 2 : VOIX OFF STORYTELLING
+# ==========================================================
+OUVERTURES_STORYTELLING = {
+    "🪝 Hook narratif immédiat (plonge directement dans l'action)": (
+        "OUVERTURE IN MEDIAS RES : démarre immédiatement dans le vif de la scène avec une voix vivante et incarnée "
+        "([curious] ou [surprised] ou [serious]), comme si l'histoire avait déjà commencé, suivie d'une courte respiration [pause] "
+        "qui happe l'auditeur."
+    ),
+    "🤫 Confidence proche du micro (intrigue douce & captivante)": (
+        "OUVERTURE EN CONFIDENCE : commence proche du micro, posé et intrigant ([soft] ou [warm]), "
+        "comme si tu confiais un secret ou une vraie anecdote personnelle, pour forcer l'auditeur à tendre l'oreille."
+    ),
+    "❓ Constat vécu / Question miroir (identification immédiate)": (
+        "OUVERTURE PAR IDENTIFICATION : attaque avec une intonation complice et interrogative ([curious] ou [empathetic]) "
+        "qui reflète exactement ce que vit l'auditeur, avant de basculer dans le récit."
+    ),
+    "🌅 Pose de décor cinématique (installe l'ambiance puis accélère)": (
+        "OUVERTURE CINÉMATIQUE : voix posée, claire et visuelle ([calm] ou [warm]) qui peint la scène d'entrée "
+        "avec précision, puis accélère progressivement dès l'arrivée du premier événement."
+    ),
+}
+
+STYLES_STORYTELLING = {
+    "🎬 Storytelling Motion Design / Pub Narrative (Accroche → Galère → Déclic → Triomphe)": (
+        "Arc narratif complet calibré pour le motion design et la pub narrative : démarre avec une accroche vivante, "
+        "descend en tension réaliste et humaine sur la galère/le problème ([concerned], [serious], [sigh] ou [empathetic]), "
+        "marque une vraie bascule au moment du déclic ([pause] + [curious] ou [surprised]), puis accélère avec un dynamisme "
+        "croissant sur la transformation et les résultats ([excited], [confident]) jusqu'à une chute chaleureuse et mémorable ([warm], [delighted]).",
+        1.04,
+        0.92,
+    ),
+    "🔥 Récit à Suspense & Retournement (Tension → Pause → Révélation)": (
+        "Arc à suspense très contrasté : alterne moments retenus proches du micro ([soft], [whispering], [serious]), "
+        "montées de tension vive ([anxious], [concerned]), silence dramatique juste avant le tournant ([pause]), "
+        "puis libération nette et percutante sur la révélation ([surprised], [excited], [satisfied]).",
+        1.02,
+        0.94,
+    ),
+    "❤️ Histoire Humaine & Émotionnelle (Empathie → Vulnérabilité → Espoir)": (
+        "Interprétation sincère, incarnée et profondément humaine (jamais monotone ni mélodramatique) : "
+        "commence avec authenticité et proximité ([empathetic], [soft], [sad] ou [concerned] sur les difficultés), "
+        "laisse respirer les moments forts avec [pause], puis illumine progressivement la voix vers le soulagement et la fierté ([warm], [happy], [delighted]).",
+        0.98,
+        0.90,
+    ),
+    "⚡ Anecdote / Chronique Rythmée (Complice, Vivant & Percutant)": (
+        "Narration orale ultra-vivante comme un excellent conteur qui raconte une vraie histoire : "
+        "ton complice et expressif ([curious], [amused], [excited]), rebondissements rythmés, changements de ton nets "
+        "entre les scènes et chute finale qui claque ([confident] ou [delighted]).",
+        1.06,
+        0.92,
+    ),
+    "🎭 Documentaire / Récit d'Autorité (Posé, Profond & Cinématique)": (
+        "Voix de narrateur documentaire moderne : posée mais constamment habitée, alternant gravité maîtrisée ([calm], [serious]), "
+        "emphase sculptée sur les faits marquants ([emphasis], [confident]) et montées d'intensité contrôlées sur les moments décisifs.",
+        0.96,
+        0.86,
+    ),
+    "🎯 Direct (Lire mon texte tel quel sans coaching Gemini)": (
+        "Lecture directe sans modification par Gemini.",
+        1.02,
+        0.88,
+    ),
+}
+
+DYNAMISMES_STORYTELLING = {
+    "🎢 Montagnes russes émotionnelles (forts contrastes tension / déclic / énergie)": (
+        "VARIATION DE DYNAMISME FORTE : crée de vrais écarts d'énergie d'une scène à l'autre. "
+        "Ralentis et baisse légèrement l'intensité sur les doutes ou les confidences ([soft], [concerned], [calm]), "
+        "puis relance franchement avec de la vigueur et du relief dès qu'un événement survient ou que la solution agit ([surprised], [excited], [confident])."
+    ),
+    "🌊 Montée en puissance progressive (calme au départ → apogée à la fin)": (
+        "VARIATION DE DYNAMISME PROGRESSIVE : commence posé et immersif pour installer l'histoire, "
+        "augmente graduellement la vivacité, l'engagement et l'intensité vocale à mesure que l'intrigue avance, "
+        "jusqu'au sommet d'énergie sur le dénouement."
+    ),
+    "🎬 Rythme Motion Design fluide (cadence vivante, zéro temps mort)": (
+        "VARIATION DE DYNAMISME MOTION DESIGN : garde une cadence narrative toujours vivante et synchronisable sur l'animation 2D/3D, "
+        "sans jamais ramollir. Chaque changement de scène visuelle doit s'entendre par un changement clair d'intonation et une relance rythmique nette."
+    ),
+    "🎙️ Intime & nuancé (micro-variations subtiles et naturelles)": (
+        "VARIATION DE DYNAMISME SUBTILE : privilégie le naturel d'une vraie voix humaine qui raconte avec finesse. "
+        "Évite les excès théâtraux mais change régulièrement de couleur émotionnelle ([warm], [curious], [empathetic], [confident], [soft]) "
+        "pour que la voix reste captivante sans jamais devenir plate."
+    ),
+}
+
+PAUSES_STORYTELLING = {
+    "🎬 Cinématiques (pauses [pause] placées avant les déclics & retournements)": (
+        "GESTION DES PAUSES : insère [pause] de manière stratégique juste avant chaque bascule narrative, "
+        "révélation, chiffre marquant ou changement de scène, et utilise des points de suspension (...) pour faire sentir les hésitations humaines."
+    ),
+    "🌊 Naturelles (respirations fluides au fil des phrases)": (
+        "GESTION DES PAUSES : aère naturellement le récit avec des virgules respiratoires, des sauts de ligne entre scènes "
+        "et quelques [pause] légères pour que le débit reste fluide et agréable."
+    ),
+    "⚡ Serrées / Nerveuses (rythme rapide type Reels / TikTok storytelling)": (
+        "GESTION DES PAUSES : garde un rythme tendu et nerveux avec très peu de temps morts ; "
+        "réserve [pause] uniquement à 1 ou 2 moments charnières majeurs pour créer un effet de rupture immédiat."
+    ),
+}
+
 EMOJI_PATTERN = re.compile(
     "["
     "\U0001F1E0-\U0001F1FF"
@@ -153,19 +261,30 @@ EMOJI_PATTERN = re.compile(
 # INITIALISATION DU SESSION STATE
 # ==========================================================
 def init_session_state():
-    premier_obj = list(OBJECTIFS_VOCAUX.keys())[0]
-    _, vit_def, exp_def = OBJECTIFS_VOCAUX[premier_obj]
+    premier_obj_pub = list(OBJECTIFS_VOCAUX.keys())[0]
+    _, pub_vit_def, pub_exp_def = OBJECTIFS_VOCAUX[premier_obj_pub]
+
+    premier_style_story = list(STYLES_STORYTELLING.keys())[0]
+    _, story_vit_def, story_exp_def = STYLES_STORYTELLING[premier_style_story]
+
     defaults = {
+        # Voix & favoris partagés
         "voix_trouvees": [],
         "voix_favorites": dict(VOIX_FAVORITES_PAR_DEFAUT),
         "voix_active_id": "",
         "voix_active_nom": "",
-        "dernier_objectif": premier_obj,
-        "vitesse_voix": vit_def,
-        "expressivite_voix": exp_def,
-        "script_coache": "",
-        "voix_bytes": None,
-        "blocs_audio": {},
+        # État Volet 1 : Publicitaire
+        "pub_dernier_objectif": premier_obj_pub,
+        "pub_vitesse_voix": pub_vit_def,
+        "pub_expressivite_voix": pub_exp_def,
+        "pub_script_coache": "",
+        "pub_voix_bytes": None,
+        # État Volet 2 : Storytelling
+        "story_dernier_style": premier_style_story,
+        "story_vitesse_voix": story_vit_def,
+        "story_expressivite_voix": story_exp_def,
+        "story_script_coache": "",
+        "story_voix_bytes": None,
     }
     for cle, valeur in defaults.items():
         if cle not in st.session_state:
@@ -176,7 +295,7 @@ init_session_state()
 
 
 # ==========================================================
-# UTILITAIRES DE NETTOYAGE, MÉTRIQUES & DÉCOUPAGE LIP-SYNC
+# UTILITAIRES DE NETTOYAGE & MÉTRIQUES
 # ==========================================================
 def extraire_id_propre(brut):
     if not brut:
@@ -222,45 +341,6 @@ def estimer_metriques_orales(texte, vitesse=1.0):
     vitesse_sure = max(0.7, float(vitesse))
     duree_sec = round(nb_mots / (2.55 * vitesse_sure)) if nb_mots else 0
     return nb_mots, duree_sec
-
-
-def decouper_script_pour_lipsync(texte, vitesse=1.0, duree_cible_sec=12):
-    """Découpe proprement le script par phrases/lignes en blocs courts (~10-14 s) prêts pour la vidéo labiale."""
-    if not texte or not texte.strip():
-        return []
-
-    vitesse_sure = max(0.7, float(vitesse))
-    max_mots_bloc = max(14, int(round(duree_cible_sec * 2.55 * vitesse_sure)))
-
-    morceaux = []
-    for ligne in texte.strip().split("\n"):
-        ligne = ligne.strip()
-        if not ligne:
-            continue
-        phrases = re.split(r"(?<=[.!?…])\s+", ligne)
-        for p in phrases:
-            p = p.strip()
-            if p:
-                morceaux.append(p)
-
-    blocs = []
-    courant = []
-    mots_courants = 0
-
-    for phrase in morceaux:
-        nb_mots_p, _ = estimer_metriques_orales(phrase, vitesse_sure)
-        if courant and (mots_courants + nb_mots_p > max_mots_bloc):
-            blocs.append(" ".join(courant))
-            courant = [phrase]
-            mots_courants = nb_mots_p
-        else:
-            courant.append(phrase)
-            mots_courants += nb_mots_p
-
-    if courant:
-        blocs.append(" ".join(courant))
-
-    return blocs
 
 
 # ==========================================================
@@ -422,7 +502,10 @@ def generer_audio_fish(texte, ref_id, speed, temperature, api_key, max_essais=3)
     raise RuntimeError(derniere_erreur)
 
 
-def construire_prompt_coach_vocal(
+# ==========================================================
+# CONSTRUCTEURS DE PROMPTS GEMINI (PUB vs STORYTELLING)
+# ==========================================================
+def construire_prompt_coach_pub(
     texte_brut,
     attaque_label,
     objectif_label,
@@ -495,6 +578,78 @@ Texte à mettre en scène :
 """
 
 
+def construire_prompt_coach_storytelling(
+    texte_brut,
+    ouverture_label,
+    style_label,
+    dynamisme_label,
+    pauses_label,
+    direction_perso,
+    garder_mots,
+):
+    consigne_ouverture = OUVERTURES_STORYTELLING[ouverture_label]
+    consigne_style = STYLES_STORYTELLING[style_label][0]
+    consigne_dynamisme = DYNAMISMES_STORYTELLING[dynamisme_label]
+    consigne_pauses = PAUSES_STORYTELLING[pauses_label]
+
+    bloc_perso = (
+        f"\nCONSIGNE NARRATIVE SPÉCIFIQUE DE L'AUTEUR (PRIORITAIRE) :\n{direction_perso.strip()}\n"
+        if direction_perso.strip()
+        else ""
+    )
+
+    if garder_mots:
+        regle_mots = (
+            "CONSERVE EXACTEMENT LES MOTS DE L'AUTEUR : ne remplace et ne supprime aucun mot du récit, "
+            "corrige uniquement les fautes d'orthographe évidentes, sculpte la ponctuation narrative "
+            "(..., !, ?, virgules respiratoires, sauts de ligne entre scènes) et place les balises vocales."
+        )
+    else:
+        regle_mots = (
+            "Garde intacte l'histoire, les faits et l'émotion de l'auteur, corrige les fautes et fluidifie "
+            "uniquement les phrases trop lourdes à l'oral pour un storytelling naturel, vivant et respirable "
+            "(zéro cliché IA, zéro ton vendeur artificiel), puis place la ponctuation narrative et les balises vocales."
+        )
+
+    return f"""
+Tu es un Directeur Artistique & Coach Vocal Storytelling francophone expert de Fish Audio S3 Pro.
+Mission critique : INTERPRÉTER UNE HISTOIRE VIVANTE ET INCARNÉE, JAMAIS EN MODE « VENDEUR PUBLICITAIRE » CONSTANT NI MONOTONE.
+La voix doit respirer, suivre fidèlement les montées et descentes émotionnelles du récit, changer clairement d'énergie entre chaque scène (décor, doute/problème, tension, déclic, transformation, chute) tout en restant 100 % naturelle et crédible.
+
+1. OUVERTURE NARRATIVE :
+{consigne_ouverture}
+
+2. ARC NARRATIF & COULEUR DU RÉCIT ({style_label}) :
+{consigne_style}
+
+3. VARIATION DE DYNAMISME AU FIL DE L'HISTOIRE :
+{consigne_dynamisme}
+
+4. RYTHME & PAUSES DRAMATIQUES :
+{consigne_pauses}
+{bloc_perso}
+5. RÈGLE SUR LES MOTS :
+{regle_mots}
+
+RÈGLES TECHNIQUES OBLIGATOIRES POUR FISH AUDIO S3 PRO (MODE STORYTELLING) :
+- ANALYSE LA STRUCTURE DU TEXTE avant de poser tes balises : repère la situation initiale, la tension/galère, le moment de bascule/déclic, la montée en puissance et la conclusion.
+- INTERDIT de répéter la même balise émotionnelle sur deux phrases consécutives : crée une VRAIE COURBE NARRATIVE avec des contrastes audibles.
+  Exemple de progression storytelling :
+  * Mise en situation / Hook : [curious], [warm], [calm] ou [soft]
+  * Problème / Frustration / Tension : [concerned], [serious], [empathetic], [anxious], [sad] ou [sigh]
+  * Bascule / Déclic / Retournement : [pause] suivi de [surprised], [curious] ou [whispering]
+  * Transformation / Résultats / Montée d'énergie : [confident], [excited], [happy] ou [emphasis]
+  * Chute / Morale / Ouverture finale : [warm], [satisfied], [delighted] ou [confident]
+- Balises autorisées en anglais entre crochets : [curious], [warm], [soft], [calm], [serious], [concerned], [empathetic], [sad], [anxious], [surprised], [excited], [confident], [happy], [delighted], [satisfied], [amused], [emphasis], [whispering], [sigh], [pause].
+- Place toujours la balise d'émotion AU DÉBUT de la phrase (jamais au milieu d'un groupe nominal), max 1 balise d'émotion par phrase. Tu peux combiner avec [pause] avant un mot-clé ou une bascule narrative forte.
+- Utilise des retours à la ligne à chaque changement de scène ou d'énergie narrative, ainsi qu'une ponctuation expressive (..., !, ?, virgules respiratoires) pour guider le tempo naturel de la voix.
+- Renvoie UNIQUEMENT le script prêt à être lu (aucun commentaire, aucun titre de scène, aucun Markdown, aucun émoji).
+
+Histoire à mettre en voix :
+{texte_brut}
+"""
+
+
 # ==========================================================
 # BARRE LATÉRALE : CLÉS + FAVORIS + RECHERCHE DE VOIX
 # ==========================================================
@@ -533,7 +688,7 @@ with st.sidebar:
             st.caption("Copiez ce bloc tout en haut de `app.py` sur GitHub pour ne plus jamais les retaper :")
             st.code("\n".join(lignes_code), language="python")
     else:
-        st.caption("Aucune favorite encore. Chargez une voix ci-dessous puis cliquez sur ⭐ Ajouter aux favoris.")
+        st.caption("Aucune favorite encore. Chargez une voix ci-dessous puis cliquez sur ⭐ Favori.")
 
     st.divider()
     st.subheader("🗣️ Charger / Chercher une voix")
@@ -639,230 +794,420 @@ with st.sidebar:
 
 
 # ==========================================================
-# INTERFACE PRINCIPALE : STUDIO VOIX OFF PUBLICITAIRE
+# INTERFACE PRINCIPALE : 2 ONGLETS (PUBLICITAIRE & STORYTELLING)
 # ==========================================================
-st.title("🎙️ Studio Voix Off Publicitaire IA")
-st.write("Gardez votre timbre vocal, sculptez l'éloquence et la chaleur, et préparez vos audios pour la vidéo labiale.")
+st.title("🎙️ Studio Voix Off IA")
+st.write("Générez vos voix off sur mesure avec votre timbre vocal : mode **Publicitaire dynamique** ou mode **Storytelling narratif**.")
 
-st.subheader("1. Direction d'intonation, Éloquence & Sensualité")
+onglet_pub, onglet_story = st.tabs(["📢 Voix Off Publicitaire", "📖 Voix Off Storytelling"])
 
-col_dir1, col_dir2 = st.columns(2)
-with col_dir1:
-    attaque_ouverture = st.selectbox(
-        "Attaque d'ouverture (les 3 premières secondes) :",
-        list(ATTAQUES_OUVERTURE.keys()),
-    )
 
-with col_dir2:
-    objectif_vocal = st.selectbox(
-        "Objectif global & courbe vocale :",
-        list(OBJECTIFS_VOCAUX.keys()),
-    )
+# ----------------------------------------------------------
+# ONGLET 1 : VOIX OFF PUBLICITAIRE
+# ----------------------------------------------------------
+with onglet_pub:
+    st.subheader("1. Direction d'intonation, Éloquence & Sensualité")
 
-if objectif_vocal != st.session_state.dernier_objectif:
-    st.session_state.dernier_objectif = objectif_vocal
-    _, vit_def, exp_def = OBJECTIFS_VOCAUX[objectif_vocal]
-    st.session_state.vitesse_voix = vit_def
-    st.session_state.expressivite_voix = exp_def
-
-col_style1, col_style2 = st.columns(2)
-with col_style1:
-    niveau_eloquence = st.selectbox(
-        "✨ Éloquence & articulation :",
-        list(NIVEAUX_ELOQUENCE.keys()),
-        index=1,
-        help="Améliore la clarté de prononciation, les respirations et le rythme commercial/entrepreneurial.",
-    )
-with col_style2:
-    niveau_sensualite = st.selectbox(
-        "🎙️ Sensualité & chaleur vocale :",
-        list(NIVEAUX_SENSUALITE.keys()),
-        index=1,
-        help="Ajoute de la proximité micro et une chaleur captivante sans ramollir le rythme publicitaire.",
-    )
-
-direction_perso = st.text_area(
-    "Consignes précises d'intonation (comment faire varier la voix sur ce script) :",
-    height=80,
-    placeholder=(
-        "Ex : Attaquer avec charisme et chaleur, bien articuler les chiffres clés avec une micro-pause avant, "
-        "et terminer avec une invitation confiante sur WhatsApp."
-    ),
-)
-
-st.subheader("2. Votre script")
-
-texte_script = st.text_area(
-    "Collez votre script publicitaire ici :",
-    height=180,
-    placeholder="Collez ici votre texte publicitaire...",
-)
-
-col_reg1, col_reg2 = st.columns(2)
-with col_reg1:
-    vitesse_voix = st.slider("Vitesse / Vivacité globale", 0.80, 1.35, step=0.02, key="vitesse_voix")
-with col_reg2:
-    expressivite_voix = st.slider(
-        "Variation d'intonation (relief vocal)",
-        0.60,
-        0.98,
-        step=0.02,
-        key="expressivite_voix",
-        help="Entre 0.86 et 0.94 : voix très vivante et expressive sans dénaturer votre timbre.",
-    )
-
-garder_mots = st.checkbox(
-    "Conserver exactement mes mots (ajouter uniquement les variations d'intonation, ponctuation et pauses)",
-    value=True,
-)
-
-if texte_script.strip():
-    nb_mots, duree_est = estimer_metriques_orales(texte_script, vitesse_voix)
-    st.caption(f"📊 {nb_mots} mots • Durée estimée à x{vitesse_voix:.2f} : ~{duree_est} s")
-
-# --- BOUTON PRINCIPAL : COACHING + ENREGISTREMENT ---
-if st.button("🚀 Coacher l'intonation & Générer la voix off", type="primary", use_container_width=True):
-    clean_gemini = gemini_key.strip()
-    clean_fish = fish_key.strip()
-
-    if not texte_script.strip():
-        st.warning("Collez d'abord votre script ci-dessus.")
-    elif not clean_fish or not id_actif_final:
-        st.error("Renseignez votre clé Fish Audio et sélectionnez une voix (ou une favorite) dans le menu à gauche.")
-    else:
-        script_a_lire = texte_script.strip()
-        erreur_blocage = False
-
-        if "Direct" not in objectif_vocal:
-            if not clean_gemini:
-                st.error("Renseignez votre clé API Gemini (ou choisissez le mode Direct).")
-                erreur_blocage = True
-            else:
-                prompt_coach = construire_prompt_coach_vocal(
-                    texte_script.strip(),
-                    attaque_ouverture,
-                    objectif_vocal,
-                    niveau_eloquence,
-                    niveau_sensualite,
-                    direction_perso,
-                    garder_mots,
-                )
-                with st.spinner("🎭 Coaching de l'éloquence, de la chaleur et des variations avec Gemini..."):
-                    try:
-                        script_a_lire = nettoyer_script_audio(appeler_gemini(prompt_coach, clean_gemini))
-                        st.session_state.script_coache = script_a_lire
-                    except Exception as e:
-                        st.error(f"Erreur Gemini : {e}")
-                        erreur_blocage = True
-        else:
-            st.session_state.script_coache = nettoyer_script_audio(script_a_lire)
-
-        if not erreur_blocage:
-            with st.spinner("🎙️ Enregistrement en studio avec Fish Audio S3 Pro..."):
-                try:
-                    voix_bytes, script_envoye = generer_audio_fish(
-                        script_a_lire,
-                        id_actif_final,
-                        vitesse_voix,
-                        expressivite_voix,
-                        clean_fish,
-                    )
-                    st.session_state.voix_bytes = voix_bytes
-                    st.session_state.script_coache = script_envoye
-                    st.session_state.blocs_audio = {}
-                except Exception as e:
-                    st.error(f"Erreur Fish Audio : {e}")
-
-# --- LECTEUR AUDIO + AJUSTEMENT FIN DU SCRIPT COACHÉ ---
-if st.session_state.voix_bytes:
-    st.divider()
-    st.success("🎉 Voix off prête !")
-    st.audio(st.session_state.voix_bytes, format="audio/mp3")
-    st.download_button(
-        label="⬇️ Télécharger la voix off complète (MP3)",
-        data=st.session_state.voix_bytes,
-        file_name="voix_off_pub.mp3",
-        mime="audio/mp3",
-        key="dl_voix_off",
-    )
-
-if st.session_state.script_coache:
-    st.divider()
-    st.subheader("3. Ajustement fin de l'intonation (optionnel)")
-    st.caption(
-        "Vous pouvez modifier directement les balises ([excited], [curious], [confident], [warm], [soft], [calm], [emphasis], [delighted], [pause]) "
-        "ou la ponctuation puis ré-enregistrer sans repasser par Gemini :"
-    )
-    script_modifie = st.text_area(
-        "Script coaché prêt pour Fish Audio :",
-        value=st.session_state.script_coache,
-        height=170,
-        key="zone_script_coache",
-    )
-    if st.button("🔁 Ré-enregistrer uniquement ce script ajusté (Fish Audio)", use_container_width=True):
-        clean_fish = fish_key.strip()
-        if not clean_fish or not id_actif_final:
-            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans le menu à gauche.")
-        elif not script_modifie.strip():
-            st.warning("Le script est vide.")
-        else:
-            with st.spinner("🎙️ Nouvel enregistrement avec vos ajustements..."):
-                try:
-                    voix_bytes, script_envoye = generer_audio_fish(
-                        script_modifie,
-                        id_actif_final,
-                        vitesse_voix,
-                        expressivite_voix,
-                        clean_fish,
-                    )
-                    st.session_state.voix_bytes = voix_bytes
-                    st.session_state.script_coache = script_envoye
-                    st.session_state.blocs_audio = {}
-                    st.rerun()
-                except Exception as e:
-                    st.error(f"Erreur Fish Audio : {e}")
-
-    # --- PRÉPARATION EXPRESS POUR VIDÉO LABIALE (BLOCS 10-14 s) ---
-    with st.expander("🎬 Préparer en blocs courts pour Vidéo Labiale (EchoMimicV2 / Dreamina)"):
-        st.caption(
-            "Les moteurs gratuits de vidéo labiale réaliste (Hugging Face ZeroGPU, EchoMimicV2, Dreamina) "
-            "donnent un bien meilleur rendu sans timeout sur des blocs de 10 à 14 secondes."
+    col_dir1, col_dir2 = st.columns(2)
+    with col_dir1:
+        attaque_ouverture = st.selectbox(
+            "Attaque d'ouverture (les 3 premières secondes) :",
+            list(ATTAQUES_OUVERTURE.keys()),
+            key="pub_attaque_ouverture",
         )
-        blocs = decouper_script_pour_lipsync(script_modifie, vitesse_voix, duree_cible_sec=12)
-        st.write(f"**{len(blocs)} bloc(s) détecté(s)** pour ce script :")
 
-        for idx, bloc in enumerate(blocs, start=1):
-            nb_m, dur_b = estimer_metriques_orales(bloc, vitesse_voix)
-            st.markdown(f"**Bloc {idx}** (~{dur_b} s • {nb_m} mots)")
-            st.code(bloc, language=None)
-            col_bl1, col_bl2 = st.columns(2)
-            with col_bl1:
-                if st.button(f"🎙️ Générer MP3 Bloc {idx}", key=f"btn_bloc_{idx}", use_container_width=True):
-                    clean_fish = fish_key.strip()
-                    if not clean_fish or not id_actif_final:
-                        st.error("Renseignez votre clé Fish Audio et sélectionnez une voix.")
-                    else:
-                        with st.spinner(f"Enregistrement Bloc {idx}..."):
-                            try:
-                                audio_b, _ = generer_audio_fish(
-                                    bloc,
-                                    id_actif_final,
-                                    vitesse_voix,
-                                    expressivite_voix,
-                                    clean_fish,
-                                )
-                                st.session_state.blocs_audio[idx] = audio_b
-                            except Exception as e:
-                                st.error(f"Erreur Bloc {idx} : {e}")
-            with col_bl2:
-                if idx in st.session_state.blocs_audio:
-                    st.download_button(
-                        label=f"⬇️ Télécharger Bloc {idx}.mp3",
-                        data=st.session_state.blocs_audio[idx],
-                        file_name=f"bloc_{idx:02d}_lipsync.mp3",
-                        mime="audio/mp3",
-                        key=f"dl_bloc_{idx}",
-                        use_container_width=True,
+    with col_dir2:
+        objectif_vocal = st.selectbox(
+            "Objectif global & courbe vocale :",
+            list(OBJECTIFS_VOCAUX.keys()),
+            key="pub_objectif_vocal",
+        )
+
+    if objectif_vocal != st.session_state.pub_dernier_objectif:
+        st.session_state.pub_dernier_objectif = objectif_vocal
+        _, vit_def, exp_def = OBJECTIFS_VOCAUX[objectif_vocal]
+        st.session_state.pub_vitesse_voix = vit_def
+        st.session_state.pub_expressivite_voix = exp_def
+
+    col_style1, col_style2 = st.columns(2)
+    with col_style1:
+        niveau_eloquence = st.selectbox(
+            "✨ Éloquence & articulation :",
+            list(NIVEAUX_ELOQUENCE.keys()),
+            index=1,
+            key="pub_niveau_eloquence",
+            help="Améliore la clarté de prononciation, les respirations et le rythme commercial/entrepreneurial.",
+        )
+    with col_style2:
+        niveau_sensualite = st.selectbox(
+            "🎙️ Sensualité & chaleur vocale :",
+            list(NIVEAUX_SENSUALITE.keys()),
+            index=1,
+            key="pub_niveau_sensualite",
+            help="Ajoute de la proximité micro et une chaleur captivante sans ramollir le rythme publicitaire.",
+        )
+
+    direction_perso_pub = st.text_area(
+        "Consignes précises d'intonation (comment faire varier la voix sur ce script) :",
+        height=80,
+        key="pub_direction_perso",
+        placeholder=(
+            "Ex : Attaquer avec charisme et chaleur, bien articuler les chiffres clés avec une micro-pause avant, "
+            "et terminer avec une invitation confiante sur WhatsApp."
+        ),
+    )
+
+    st.subheader("2. Votre script publicitaire")
+
+    texte_script_pub = st.text_area(
+        "Collez votre script publicitaire ici :",
+        height=180,
+        key="pub_texte_script",
+        placeholder="Collez ici votre texte publicitaire...",
+    )
+
+    col_reg1, col_reg2 = st.columns(2)
+    with col_reg1:
+        vitesse_pub = st.slider(
+            "Vitesse / Vivacité globale",
+            0.80,
+            1.35,
+            step=0.02,
+            key="pub_vitesse_voix",
+        )
+    with col_reg2:
+        expressivite_pub = st.slider(
+            "Variation d'intonation (relief vocal)",
+            0.60,
+            0.98,
+            step=0.02,
+            key="pub_expressivite_voix",
+            help="Entre 0.86 et 0.94 : voix très vivante et expressive sans dénaturer votre timbre.",
+        )
+
+    garder_mots_pub = st.checkbox(
+        "Conserver exactement mes mots (ajouter uniquement les variations d'intonation, ponctuation et pauses)",
+        value=True,
+        key="pub_garder_mots",
+    )
+
+    if texte_script_pub.strip():
+        nb_mots_pub, duree_est_pub = estimer_metriques_orales(texte_script_pub, vitesse_pub)
+        st.caption(f"📊 {nb_mots_pub} mots • Durée estimée à x{vitesse_pub:.2f} : ~{duree_est_pub} s")
+
+    if st.button(
+        "🚀 Coacher l'intonation & Générer la voix off publicitaire",
+        type="primary",
+        use_container_width=True,
+        key="btn_gen_pub",
+    ):
+        clean_gemini = gemini_key.strip()
+        clean_fish = fish_key.strip()
+
+        if not texte_script_pub.strip():
+            st.warning("Collez d'abord votre script publicitaire ci-dessus.")
+        elif not clean_fish or not id_actif_final:
+            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix (ou une favorite) dans le menu à gauche.")
+        else:
+            script_a_lire = texte_script_pub.strip()
+            erreur_blocage = False
+
+            if "Direct" not in objectif_vocal:
+                if not clean_gemini:
+                    st.error("Renseignez votre clé API Gemini (ou choisissez le mode Direct).")
+                    erreur_blocage = True
+                else:
+                    prompt_coach = construire_prompt_coach_pub(
+                        texte_script_pub.strip(),
+                        attaque_ouverture,
+                        objectif_vocal,
+                        niveau_eloquence,
+                        niveau_sensualite,
+                        direction_perso_pub,
+                        garder_mots_pub,
                     )
-            if idx in st.session_state.blocs_audio:
-                st.audio(st.session_state.blocs_audio[idx], format="audio/mp3")
+                    with st.spinner("🎭 Coaching de l'éloquence, de la chaleur et des variations avec Gemini..."):
+                        try:
+                            script_a_lire = nettoyer_script_audio(appeler_gemini(prompt_coach, clean_gemini))
+                            st.session_state.pub_script_coache = script_a_lire
+                            st.session_state["zone_script_pub_coache"] = script_a_lire
+                        except Exception as e:
+                            st.error(f"Erreur Gemini : {e}")
+                            erreur_blocage = True
+            else:
+                script_propre = nettoyer_script_audio(script_a_lire)
+                st.session_state.pub_script_coache = script_propre
+                st.session_state["zone_script_pub_coache"] = script_propre
+
+            if not erreur_blocage:
+                with st.spinner("🎙️ Enregistrement en studio avec Fish Audio S3 Pro..."):
+                    try:
+                        voix_bytes, script_envoye = generer_audio_fish(
+                            script_a_lire,
+                            id_actif_final,
+                            vitesse_pub,
+                            expressivite_pub,
+                            clean_fish,
+                        )
+                        st.session_state.pub_voix_bytes = voix_bytes
+                        st.session_state.pub_script_coache = script_envoye
+                        st.session_state["zone_script_pub_coache"] = script_envoye
+                    except Exception as e:
+                        st.error(f"Erreur Fish Audio : {e}")
+
+    if st.session_state.pub_voix_bytes:
+        st.divider()
+        st.success("🎉 Voix off publicitaire prête !")
+        st.audio(st.session_state.pub_voix_bytes, format="audio/mp3")
+        st.download_button(
+            label="⬇️ Télécharger la voix off publicitaire (MP3)",
+            data=st.session_state.pub_voix_bytes,
+            file_name="voix_off_pub.mp3",
+            mime="audio/mp3",
+            key="dl_voix_off_pub",
+        )
+
+    if st.session_state.pub_script_coache:
+        st.divider()
+        st.subheader("3. Ajustement fin de l'intonation (optionnel)")
+        st.caption(
+            "Modifiez directement les balises ([excited], [curious], [confident], [warm], [soft], [calm], [emphasis], [delighted], [pause]) "
+            "ou la ponctuation puis ré-enregistrez sans repasser par Gemini :"
+        )
+        script_pub_modifie = st.text_area(
+            "Script publicitaire coaché prêt pour Fish Audio :",
+            value=st.session_state.pub_script_coache,
+            height=170,
+            key="zone_script_pub_coache",
+        )
+        if st.button(
+            "🔁 Ré-enregistrer uniquement ce script publicitaire ajusté (Fish Audio)",
+            use_container_width=True,
+            key="btn_regen_pub",
+        ):
+            clean_fish = fish_key.strip()
+            if not clean_fish or not id_actif_final:
+                st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans le menu à gauche.")
+            elif not script_pub_modifie.strip():
+                st.warning("Le script est vide.")
+            else:
+                with st.spinner("🎙️ Nouvel enregistrement avec vos ajustements..."):
+                    try:
+                        voix_bytes, script_envoye = generer_audio_fish(
+                            script_pub_modifie,
+                            id_actif_final,
+                            vitesse_pub,
+                            expressivite_pub,
+                            clean_fish,
+                        )
+                        st.session_state.pub_voix_bytes = voix_bytes
+                        st.session_state.pub_script_coache = script_envoye
+                        st.session_state["zone_script_pub_coache"] = script_envoye
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Erreur Fish Audio : {e}")
+
+
+# ----------------------------------------------------------
+# ONGLET 2 : VOIX OFF STORYTELLING
+# ----------------------------------------------------------
+with onglet_story:
+    st.subheader("1. Mise en scène narrative & Variations de dynamisme")
+
+    col_st1, col_st2 = st.columns(2)
+    with col_st1:
+        ouverture_story = st.selectbox(
+            "Ouverture de l'histoire :",
+            list(OUVERTURES_STORYTELLING.keys()),
+            key="story_ouverture",
+        )
+
+    with col_st2:
+        style_story = st.selectbox(
+            "Arc narratif & ambiance du récit :",
+            list(STYLES_STORYTELLING.keys()),
+            key="story_style",
+        )
+
+    if style_story != st.session_state.story_dernier_style:
+        st.session_state.story_dernier_style = style_story
+        _, vit_def, exp_def = STYLES_STORYTELLING[style_story]
+        st.session_state.story_vitesse_voix = vit_def
+        st.session_state.story_expressivite_voix = exp_def
+
+    col_st3, col_st4 = st.columns(2)
+    with col_st3:
+        dynamisme_story = st.selectbox(
+            "🎢 Variation de dynamisme :",
+            list(DYNAMISMES_STORYTELLING.keys()),
+            key="story_dynamisme",
+            help="Définit comment l'énergie vocale monte, descend et rebondit au fil des scènes de l'histoire.",
+        )
+    with col_st4:
+        pauses_story = st.selectbox(
+            "⏸️ Respiration & pauses dramatiques :",
+            list(PAUSES_STORYTELLING.keys()),
+            key="story_pauses",
+            help="Contrôle les silences stratégiques avant les déclics, révélations et transitions de scène.",
+        )
+
+    direction_perso_story = st.text_area(
+        "Consignes précises pour cette histoire (optionnel) :",
+        height=80,
+        key="story_direction_perso",
+        placeholder=(
+            "Ex : Commencer fatigué et préoccupé sur la galère du début, marquer une vraie pause avant le déclic, "
+            "puis monter en énergie et sourire sur la réussite finale."
+        ),
+    )
+
+    st.subheader("2. Votre script storytelling")
+
+    texte_script_story = st.text_area(
+        "Collez votre script storytelling ici :",
+        height=200,
+        key="story_texte_script",
+        placeholder="Collez ici votre histoire ou votre script motion design narratif...",
+    )
+
+    col_sreg1, col_sreg2 = st.columns(2)
+    with col_sreg1:
+        vitesse_story = st.slider(
+            "Cadence / Vitesse narrative",
+            0.80,
+            1.30,
+            step=0.02,
+            key="story_vitesse_voix",
+        )
+    with col_sreg2:
+        expressivite_story = st.slider(
+            "Amplitude des variations d'intonation",
+            0.60,
+            0.98,
+            step=0.02,
+            key="story_expressivite_voix",
+            help="Entre 0.88 et 0.95 : de vraies nuances émotionnelles entre tension, confidences et pics d'énergie.",
+        )
+
+    garder_mots_story = st.checkbox(
+        "Conserver exactement mes mots (ajouter uniquement les nuances storytelling, ponctuation et pauses)",
+        value=True,
+        key="story_garder_mots",
+    )
+
+    if texte_script_story.strip():
+        nb_mots_story, duree_est_story = estimer_metriques_orales(texte_script_story, vitesse_story)
+        st.caption(f"📊 {nb_mots_story} mots • Durée estimée à x{vitesse_story:.2f} : ~{duree_est_story} s")
+
+    if st.button(
+        "🎬 Coacher le storytelling & Générer la voix off narrative",
+        type="primary",
+        use_container_width=True,
+        key="btn_gen_story",
+    ):
+        clean_gemini = gemini_key.strip()
+        clean_fish = fish_key.strip()
+
+        if not texte_script_story.strip():
+            st.warning("Collez d'abord votre script storytelling ci-dessus.")
+        elif not clean_fish or not id_actif_final:
+            st.error("Renseignez votre clé Fish Audio et sélectionnez une voix (ou une favorite) dans le menu à gauche.")
+        else:
+            script_a_lire = texte_script_story.strip()
+            erreur_blocage = False
+
+            if "Direct" not in style_story:
+                if not clean_gemini:
+                    st.error("Renseignez votre clé API Gemini (ou choisissez le mode Direct).")
+                    erreur_blocage = True
+                else:
+                    prompt_story = construire_prompt_coach_storytelling(
+                        texte_script_story.strip(),
+                        ouverture_story,
+                        style_story,
+                        dynamisme_story,
+                        pauses_story,
+                        direction_perso_story,
+                        garder_mots_story,
+                    )
+                    with st.spinner("🎭 Mise en scène narrative et variations d'intonation avec Gemini..."):
+                        try:
+                            script_a_lire = nettoyer_script_audio(appeler_gemini(prompt_story, clean_gemini))
+                            st.session_state.story_script_coache = script_a_lire
+                            st.session_state["zone_script_story_coache"] = script_a_lire
+                        except Exception as e:
+                            st.error(f"Erreur Gemini : {e}")
+                            erreur_blocage = True
+            else:
+                script_propre = nettoyer_script_audio(script_a_lire)
+                st.session_state.story_script_coache = script_propre
+                st.session_state["zone_script_story_coache"] = script_propre
+
+            if not erreur_blocage:
+                with st.spinner("🎙️ Enregistrement storytelling avec Fish Audio S3 Pro..."):
+                    try:
+                        voix_bytes, script_envoye = generer_audio_fish(
+                            script_a_lire,
+                            id_actif_final,
+                            vitesse_story,
+                            expressivite_story,
+                            clean_fish,
+                        )
+                        st.session_state.story_voix_bytes = voix_bytes
+                        st.session_state.story_script_coache = script_envoye
+                        st.session_state["zone_script_story_coache"] = script_envoye
+                    except Exception as e:
+                        st.error(f"Erreur Fish Audio : {e}")
+
+    if st.session_state.story_voix_bytes:
+        st.divider()
+        st.success("🎉 Voix off storytelling prête !")
+        st.audio(st.session_state.story_voix_bytes, format="audio/mp3")
+        st.download_button(
+            label="⬇️ Télécharger la voix off storytelling (MP3)",
+            data=st.session_state.story_voix_bytes,
+            file_name="voix_off_storytelling.mp3",
+            mime="audio/mp3",
+            key="dl_voix_off_story",
+        )
+
+    if st.session_state.story_script_coache:
+        st.divider()
+        st.subheader("3. Ajustement fin des nuances narratives (optionnel)")
+        st.caption(
+            "Ajustez librement les balises ([curious], [concerned], [serious], [empathetic], [sad], [anxious], [sigh], "
+            "[whispering], [surprised], [excited], [confident], [warm], [soft], [delighted], [pause]) "
+            "puis ré-enregistrez sans repasser par Gemini :"
+        )
+        script_story_modifie = st.text_area(
+            "Script storytelling coaché prêt pour Fish Audio :",
+            value=st.session_state.story_script_coache,
+            height=190,
+            key="zone_script_story_coache",
+        )
+        if st.button(
+            "🔁 Ré-enregistrer uniquement ce script storytelling ajusté (Fish Audio)",
+            use_container_width=True,
+            key="btn_regen_story",
+        ):
+            clean_fish = fish_key.strip()
+            if not clean_fish or not id_actif_final:
+                st.error("Renseignez votre clé Fish Audio et sélectionnez une voix dans le menu à gauche.")
+            elif not script_story_modifie.strip():
+                st.warning("Le script est vide.")
+            else:
+                with st.spinner("🎙️ Nouvel enregistrement storytelling avec vos ajustements..."):
+                    try:
+                        voix_bytes, script_envoye = generer_audio_fish(
+                            script_story_modifie,
+                            id_actif_final,
+                            vitesse_story,
+                            expressivite_story,
+                            clean_fish,
+                        )
+                        st.session_state.story_voix_bytes = voix_bytes
+                        st.session_state.story_script_coache = script_envoye
+                        st.session_state["zone_script_story_coache"] = script_envoye
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Erreur Fish Audio : {e}")
